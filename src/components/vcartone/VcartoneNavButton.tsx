@@ -35,7 +35,7 @@ export default function VcartoneNavButton(props: VcartoneNavButtonProps) {
 
     return (
         <a
-            href={loginPath}
+            href={user ? "/account" : loginPath}
             style={{
                 display: "inline-flex",
                 alignItems: "center",

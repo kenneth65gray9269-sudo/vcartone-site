@@ -67,6 +67,10 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
     const loadAccount = async () => {
         setLoading(true)
         const session = await fetchSession()
+        if (session.authenticated && session.user && typeof window !== "undefined") {
+            window.location.replace("/account")
+            return
+        }
         setCurrentUser(session.user)
         setOrders(session.orders)
         setLoading(false)

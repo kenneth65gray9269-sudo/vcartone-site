@@ -6,7 +6,7 @@ import VcartoneNewsletterForm from "./vcartone/VcartoneNewsletterForm"
 import { CONTACT_INFO } from "../data/siteContent"
 
 const NAV_ITEMS = [
-    { label: "Features", to: "/#features" },
+    { label: "Features", to: "/#how-it-works" },
     { label: "Pricing", to: "/pricing" },
     { label: "About", to: "/about" },
     { label: "Blog", to: "/blog" },
@@ -115,7 +115,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                                 Quick links
                             </div>
                             <div style={{ display: "flex", flexDirection: "column", gap: 10, fontSize: 14, color: "var(--color-muted-dark)" }}>
-                                <Link to="/#features" className="vc-nav-link">Features</Link>
+                                <Link to="/#how-it-works" className="vc-nav-link">Features</Link>
                                 <Link to="/pricing" className="vc-nav-link">Pricing</Link>
                                 <Link to="/about" className="vc-nav-link">About us</Link>
                                 <Link to="/blog" className="vc-nav-link">Blog</Link>

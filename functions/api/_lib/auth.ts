@@ -4,6 +4,8 @@ import type { OrderRow, PublicOrder, PublicUser, UserRow } from "./types"
 export const SESSION_COOKIE_NAME = "vcartone_session"
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60 // 7 days
 
+export const USER_SELECT_COLS = `id, name, email, password_hash, password_salt, email_verified, status, kyc_tier, kyc_status, email_orders_opt_in, email_security_opt_in, email_marketing_opt_in, created_at, updated_at`
+
 export function toPublicUser(row: UserRow): PublicUser {
     return {
         id: row.id,
@@ -11,6 +13,11 @@ export function toPublicUser(row: UserRow): PublicUser {
         email: row.email,
         emailVerified: row.email_verified === 1,
         status: row.status,
+        kycTier: row.kyc_tier ?? 0,
+        kycStatus: row.kyc_status || "unverified",
+        emailOrdersOptIn: row.email_orders_opt_in !== 0,
+        emailSecurityOptIn: row.email_security_opt_in !== 0,
+        emailMarketingOptIn: row.email_marketing_opt_in === 1,
         createdAt: row.created_at,
     }
 }
@@ -44,6 +51,12 @@ export function parseSessionCookie(request: Request): string | null {
     return null
 }
 
+export async function getCurrentSessionHash(request: Request): Promise<string | null> {
+    const token = parseSessionCookie(request)
+    if (!token) return null
+    return sha256Hex(token)
+}
+
 export function buildSessionCookie(token: string, requestUrl: string): string {
     const isHttps = requestUrl.startsWith("https://")
     const secure = isHttps ? "; Secure" : ""
@@ -63,9 +76,7 @@ export async function createSession(db: D1Database, userId: string): Promise<{ t
     const expires = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000)
 
     await db
-        .prepare(
-            "INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)"
-        )
+        .prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)")
         .bind(generateId("ses"), userId, tokenHash, expires.toISOString(), now.toISOString())
         .run()
 
@@ -73,15 +84,15 @@ export async function createSession(db: D1Database, userId: string): Promise<{ t
 }
 
 export async function getAuthenticatedUser(db: D1Database, request: Request): Promise<UserRow | null> {
-    const token = parseSessionCookie(request)
-    if (!token) return null
+    const tokenHash = await getCurrentSessionHash(request)
+    if (!tokenHash) return null
 
-    const tokenHash = await sha256Hex(token)
     const nowIso = new Date().toISOString()
-
     const row = await db
         .prepare(
-            `SELECT u.id, u.name, u.email, u.password_hash, u.password_salt, u.email_verified, u.status, u.created_at, u.updated_at
+            `SELECT u.id, u.name, u.email, u.password_hash, u.password_salt, u.email_verified, u.status,
+                    u.kyc_tier, u.kyc_status, u.email_orders_opt_in, u.email_security_opt_in, u.email_marketing_opt_in,
+                    u.created_at, u.updated_at
              FROM sessions s
              INNER JOIN users u ON u.id = s.user_id
              WHERE s.token_hash = ? AND s.expires_at > ? AND u.status = 'active'
@@ -94,9 +105,8 @@ export async function getAuthenticatedUser(db: D1Database, request: Request): Pr
 }
 
 export async function deleteSessionFromRequest(db: D1Database, request: Request): Promise<void> {
-    const token = parseSessionCookie(request)
-    if (!token) return
-    const tokenHash = await sha256Hex(token)
+    const tokenHash = await getCurrentSessionHash(request)
+    if (!tokenHash) return
     await db.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(tokenHash).run()
 }
 
@@ -108,10 +118,9 @@ export async function createVerificationCode(
     purpose: "verify_email" | "reset_password"
 ): Promise<string> {
     const now = new Date()
-    const expires = new Date(now.getTime() + 15 * 60 * 1000) // 15 minutes
+    const expires = new Date(now.getTime() + 15 * 60 * 1000)
     const codeHash = await sha256Hex(`${purpose}:${email.toLowerCase()}:${code}`)
 
-    // Invalidate previous unused codes for the same user & purpose
     await db
         .prepare("UPDATE email_verifications SET used_at = ? WHERE user_id = ? AND purpose = ? AND used_at IS NULL")
         .bind(now.toISOString(), userId, purpose)

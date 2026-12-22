@@ -1,6 +1,8 @@
 import { getAuthenticatedUser, toPublicOrder } from "./_lib/auth"
 import { CATALOG_NETWORKS, CATALOG_PLANS } from "./_lib/catalog"
 import { generateId } from "./_lib/crypto"
+import { getKycLimits, getRolling30DayOrderTotal } from "./_lib/db"
+import { sendEmail } from "./_lib/email"
 import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext, OrderRow } from "./_lib/types"
@@ -59,31 +61,64 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         const topUpFee = Number(((initialLoadRaw * plan.topUpFeePct) / 100).toFixed(2))
         const totalUsd = Number((plan.issuanceFeeUsd + initialLoadRaw + topUpFee).toFixed(2))
+
+        // Server-side KYC limit enforcement
+        const tier = user.kyc_tier ?? 0
+        const limits = getKycLimits(tier)
+        const usedMonthly = await getRolling30DayOrderTotal(env.DB, user.id)
+
+        if (totalUsd > limits.perOrderUsd) {
+            return jsonResponse(
+                {
+                    error:
+                        tier >= 1
+                            ? `This order ($${totalUsd.toFixed(2)}) exceeds the Tier 1 per-order limit of $${limits.perOrderUsd.toLocaleString()}.`
+                            : `Unverified accounts (Tier 0) are limited to $${limits.perOrderUsd} per order. Please complete KYC verification in your Account dashboard to unlock higher limits.`,
+                    code: "kyc_required",
+                    limit_per_order: limits.perOrderUsd,
+                    limit_monthly: limits.monthly30dUsd,
+                    used_monthly: usedMonthly,
+                },
+                403
+            )
+        }
+
+        if (usedMonthly + totalUsd > limits.monthly30dUsd) {
+            return jsonResponse(
+                {
+                    error:
+                        tier >= 1
+                            ? `This order exceeds your rolling 30-day Tier 1 limit of $${limits.monthly30dUsd.toLocaleString()} (used: $${usedMonthly.toFixed(2)}).`
+                            : `This order exceeds your rolling 30-day Tier 0 limit of $${limits.monthly30dUsd} (used: $${usedMonthly.toFixed(2)}). Please submit KYC verification in your Account dashboard.`,
+                    code: "kyc_required",
+                    limit_per_order: limits.perOrderUsd,
+                    limit_monthly: limits.monthly30dUsd,
+                    used_monthly: usedMonthly,
+                },
+                403
+            )
+        }
+
         const txHash = txHashRaw.length >= 6 ? txHashRaw : null
         const status: OrderRow["status"] = txHash ? "pending_review" : "awaiting_payment"
-
         const id = generateId("ord")
+        const txId = generateId("txn")
         const now = new Date().toISOString()
 
-        await env.DB
-            .prepare(
-                `INSERT INTO orders (id, user_id, plan, network, amount_usd, wallet_address, tx_hash, status, notes, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-            )
-            .bind(
-                id,
-                user.id,
-                plan.name,
-                network.label,
-                totalUsd,
-                network.walletAddress,
-                txHash,
-                status,
-                notes || null,
-                now,
-                now
-            )
-            .run()
+        await env.DB.batch([
+            env.DB
+                .prepare(
+                    `INSERT INTO orders (id, user_id, plan, network, amount_usd, wallet_address, tx_hash, status, notes, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                )
+                .bind(id, user.id, plan.name, network.label, totalUsd, network.walletAddress, txHash, status, notes || null, now, now),
+            env.DB
+                .prepare(
+                    `INSERT INTO transactions (id, user_id, order_id, type, amount_usd, currency, network, tx_hash, status, description, created_at)
+                     VALUES (?, ?, ?, 'card_order', ?, 'USD', ?, ?, 'pending', ?, ?)`
+                )
+                .bind(txId, user.id, id, totalUsd, network.label, txHash, `Card order: ${plan.name}`, now),
+        ])
 
         const created: OrderRow = {
             id,
@@ -97,6 +132,48 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             notes: notes || null,
             created_at: now,
             updated_at: now,
+        }
+
+        // Send operator notification + customer receipt (best-effort, non-blocking failure)
+        const notifyTo = env.CONTACT_NOTIFY_TO?.trim() || "info@vcartone.com"
+        const safePlan = plan.name.replace(/[<>]/g, "")
+        const safeName = user.name.replace(/[<>]/g, "")
+        const safeNotes = (notes || "").replace(/[<>]/g, "")
+
+        await sendEmail(env, {
+            to: notifyTo,
+            replyTo: user.email,
+            subject: `[Vcartone New Order] ${id} — ${plan.name} ($${totalUsd.toFixed(2)})`,
+            html: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;">
+                <h3>New Card Order Submitted</h3>
+                <p><strong>Order ID:</strong> ${id}<br/>
+                <strong>Customer:</strong> ${safeName} (${user.email})<br/>
+                <strong>Plan:</strong> ${safePlan}<br/>
+                <strong>Amount:</strong> $${totalUsd.toFixed(2)} USD<br/>
+                <strong>Network:</strong> ${network.label}<br/>
+                <strong>Status:</strong> ${status}<br/>
+                <strong>TX Hash:</strong> ${txHash || "Not provided yet"}<br/>
+                <strong>Notes:</strong> ${safeNotes || "—"}</p>
+            </div>`,
+            text: `New order ${id}\nCustomer: ${user.name} (${user.email})\nPlan: ${plan.name}\nAmount: $${totalUsd.toFixed(2)} USD\nNetwork: ${network.label}\nStatus: ${status}\nTX Hash: ${txHash || "None"}\nNotes: ${notes || "-"}`,
+        })
+
+        if (user.email_orders_opt_in !== 0) {
+            await sendEmail(env, {
+                to: user.email,
+                subject: `Order received — ${plan.name} (${id})`,
+                html: `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0A0C12;color:#FFFFFF;border-radius:16px;">
+                    <h2 style="margin:0 0 12px 0;font-size:20px;">Order received</h2>
+                    <p style="color:#CBD5E1;font-size:14px;line-height:1.6;">Hi ${safeName}, we’ve recorded your order <strong>${id}</strong> for <strong>${safePlan}</strong>.</p>
+                    <p style="color:#CBD5E1;font-size:14px;line-height:1.6;">
+                      <strong>Total:</strong> $${totalUsd.toFixed(2)} USD<br/>
+                      <strong>Network:</strong> ${network.label}<br/>
+                      <strong>Status:</strong> ${status}
+                    </p>
+                    <p style="color:#939BAC;font-size:12.5px;line-height:1.5;">You can track your order status anytime inside your Vcartone Account dashboard.</p>
+                </div>`,
+                text: `Hi ${user.name}, we received your order ${id} for ${plan.name} ($${totalUsd.toFixed(2)} USD via ${network.label}). Status: ${status}. Track it in your Vcartone account dashboard.`,
+            })
         }
 
         return jsonResponse({ ok: true, order: toPublicOrder(created) }, 201)

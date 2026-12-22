@@ -1,4 +1,4 @@
-import { createVerificationCode } from "../_lib/auth"
+import { USER_SELECT_COLS, createVerificationCode } from "../_lib/auth"
 import { generateSixDigitCode } from "../_lib/crypto"
 import { sendVerificationCodeEmail } from "../_lib/email"
 import { errorResponse, getClientIp, isValidEmail, jsonResponse, normalizeEmail, readJson } from "../_lib/http"
@@ -24,7 +24,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         const user = await env.DB
             .prepare(
-                "SELECT id, name, email, password_hash, password_salt, email_verified, status, created_at, updated_at FROM users WHERE email = ? LIMIT 1"
+                `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`
             )
             .bind(email)
             .first<UserRow>()

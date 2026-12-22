@@ -1,3 +1,5 @@
+import type { Env } from "./types"
+
 export function jsonResponse(body: unknown, status = 200, extraHeaders?: HeadersInit): Response {
     const headers = new Headers(extraHeaders)
     headers.set("Content-Type", "application/json; charset=utf-8")
@@ -40,4 +42,36 @@ export function normalizeEmail(email: unknown): string {
 export function cleanText(value: unknown, maxLen: number): string {
     if (typeof value !== "string") return ""
     return value.trim().slice(0, maxLen)
+}
+
+export function isOriginAllowed(request: Request, env: Env): boolean {
+    const origin = request.headers.get("Origin")
+    if (!origin) {
+        // Allow same-origin / non-browser requests without Origin header
+        return true
+    }
+
+    const allowed = new Set<string>([
+        "https://vcartone.com",
+        "https://www.vcartone.com",
+        "https://vcartone-site.pages.dev",
+    ])
+    if (env.APP_ORIGIN?.trim()) {
+        try {
+            allowed.add(new URL(env.APP_ORIGIN.trim()).origin)
+        } catch {
+            // ignore invalid APP_ORIGIN
+        }
+    }
+    try {
+        const parsed = new URL(origin)
+        if (allowed.has(parsed.origin)) return true
+        // Allow preview subdomains on vcartone-site.pages.dev
+        if (parsed.protocol === "https:" && parsed.hostname.endsWith(".vcartone-site.pages.dev")) return true
+        // Allow localhost for local development
+        if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") return true
+        return false
+    } catch {
+        return false
+    }
 }

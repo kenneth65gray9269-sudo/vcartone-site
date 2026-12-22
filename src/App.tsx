@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom"
 import Layout from "./components/Layout"
 import HomePage from "./pages/HomePage"
 import AuthPage from "./pages/AuthPage"
+import AccountPage from "./pages/AccountPage"
 import PricingPage from "./pages/PricingPage"
 import AboutPage from "./pages/AboutPage"
 import BlogPage from "./pages/BlogPage"
@@ -39,6 +40,7 @@ export default function App() {
                     <Route path="/" element={<HomePage />} />
                     <Route path="/waitlist" element={<AuthPage />} />
                     <Route path="/login" element={<AuthPage />} />
+                    <Route path="/account" element={<AccountPage />} />
                     <Route path="/pricing" element={<PricingPage />} />
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/blog" element={<BlogPage />} />

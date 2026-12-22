@@ -1,3 +1,4 @@
+import { cleanupExpiredRows } from "../_lib/db"
 import { createVerificationCode } from "../_lib/auth"
 import { generateId, generateSixDigitCode, hashPassword } from "../_lib/crypto"
 import { sendVerificationCodeEmail } from "../_lib/email"
@@ -8,6 +9,7 @@ import type { AppContext } from "../_lib/types"
 export const onRequestPost = async (context: AppContext): Promise<Response> => {
     const { request, env } = context
     try {
+        await cleanupExpiredRows(env.DB)
         const ip = getClientIp(request)
         const rl = await checkRateLimit(env.DB, `register:${ip}`, 10, 600)
         if (!rl.allowed) {

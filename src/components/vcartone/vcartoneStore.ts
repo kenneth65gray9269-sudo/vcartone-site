@@ -1,6 +1,5 @@
 // Shared typed API client for Vcartone Cloudflare Pages Functions (/api/*).
 // Sessions are managed exclusively via HttpOnly; Secure; SameSite=Lax cookies.
-// Zero passwords or session tokens are stored in localStorage.
 
 export interface VUser {
     id: string
@@ -8,6 +7,11 @@ export interface VUser {
     email: string
     emailVerified: boolean
     status: "active" | "suspended"
+    kycTier?: number
+    kycStatus?: "unverified" | "pending" | "approved" | "rejected"
+    emailOrdersOptIn?: boolean
+    emailSecurityOptIn?: boolean
+    emailMarketingOptIn?: boolean
     createdAt: string
 }
 
@@ -22,6 +26,82 @@ export interface VOrder {
     notes: string | null
     createdAt: string
     updatedAt: string
+}
+
+export interface VTransaction {
+    id: string
+    orderId: string | null
+    type: "card_order" | "deposit" | "refund" | "fee"
+    amountUsd: number
+    currency: string
+    network: string | null
+    txHash: string | null
+    status: "pending" | "completed" | "failed" | "refunded"
+    description: string
+    createdAt: string
+}
+
+export interface VCard {
+    id: string
+    orderId: string | null
+    label: string
+    brand: "Visa" | "Mastercard"
+    last4: string
+    expMonth: number
+    expYear: number
+    currency: string
+    status: "active" | "frozen" | "expired" | "pending"
+    spendingLimitUsd: number
+    createdAt: string
+}
+
+export interface VKycInfo {
+    tier: number
+    status: "unverified" | "pending" | "approved" | "rejected"
+    perOrderLimitUsd: number
+    monthlyLimitUsd: number
+    usedMonthlyUsd: number
+    remainingMonthlyUsd: number
+}
+
+export interface VKycRequest {
+    id: string
+    fullName: string
+    country: string
+    docType: string
+    note: string | null
+    status: "pending" | "approved" | "rejected"
+    reviewedAt?: string | null
+    createdAt: string
+}
+
+export interface VTicket {
+    id: string
+    subject: string
+    category: string
+    orderId: string | null
+    message: string
+    status: "open" | "in_progress" | "resolved" | "closed"
+    createdAt: string
+    updatedAt: string
+}
+
+export interface VSessionInfo {
+    id: string
+    isCurrent: boolean
+    createdAt: string
+    expiresAt: string
+}
+
+export interface VDashboardData {
+    user: VUser
+    kyc: VKycInfo
+    ordersCount: number
+    openTicketsCount: number
+    activeSessionsCount: number
+    orders: VOrder[]
+    transactions: VTransaction[]
+    cards: VCard[]
 }
 
 export interface ApiResult<T = Record<string, unknown>> {

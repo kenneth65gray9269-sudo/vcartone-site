@@ -115,7 +115,7 @@ export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
                 {sessionUser ? (
                     <>
                         <a
-                            href={loginPath}
+                            href="/account"
                             onClick={closeMenu}
                             style={{
                                 marginTop: 12,

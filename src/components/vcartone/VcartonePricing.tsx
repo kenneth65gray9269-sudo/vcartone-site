@@ -208,6 +208,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
     const [copied, setCopied] = useState(false)
     const [submitting, setSubmitting] = useState(false)
     const [error, setError] = useState("")
+    const [kycRequired, setKycRequired] = useState(false)
     const [submittedOrder, setSubmittedOrder] = useState<VOrder | null>(null)
 
     useEffect(() => {
@@ -265,6 +266,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
             return
         }
         setError("")
+        setKycRequired(false)
         setSubmitting(true)
         const res = await apiRequest<{ order?: VOrder }>("/api/orders", {
             method: "POST",
@@ -280,6 +282,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
 
         if (!res.ok || !res.data?.order) {
             setError(res.error || "Unable to submit order right now.")
+            if (res.code === "kyc_required") setKycRequired(true)
             return
         }
         setSubmittedOrder(res.data.order)
@@ -450,7 +453,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                     <strong style={{ color: THEME.lime }}>{submittedOrder.status}</strong>. Once your payment is manually verified, your card will be issued.
                                 </p>
                                 <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
-                                    <a href="/waitlist" style={{ textDecoration: "none", padding: "11px 20px", borderRadius: 999, background: THEME.blue, color: THEME.white, fontWeight: 700, fontSize: 14 }}>
+                                    <a href="/account?tab=orders" style={{ textDecoration: "none", padding: "11px 20px", borderRadius: 999, background: THEME.blue, color: THEME.white, fontWeight: 700, fontSize: 14 }}>
                                         View My Orders
                                     </a>
                                     <button type="button" onClick={() => setSelectedPlan(null)} style={{ padding: "11px 20px", borderRadius: 999, background: THEME.surface, border: `1px solid ${THEME.border}`, color: THEME.white, fontWeight: 600, fontSize: 14, cursor: "pointer" }}>
@@ -600,7 +603,12 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
 
                                 {error && (
                                     <div style={{ padding: "10px 12px", borderRadius: 10, background: "rgba(239,68,68,0.14)", color: "#FCA5A5", fontSize: 13 }}>
-                                        {error}
+                                        <div>{error}</div>
+                                        {kycRequired && (
+                                            <a href="/account?tab=kyc" style={{ display: "inline-block", marginTop: 8, padding: "6px 12px", borderRadius: 999, background: "#D2FF3A", color: "#0C0E14", fontWeight: 700, textDecoration: "none", fontSize: 12.5 }}>
+                                                Complete KYC Verification →
+                                            </a>
+                                        )}
                                     </div>
                                 )}
 
