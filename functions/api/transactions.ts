@@ -16,7 +16,7 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
         const clauses: string[] = ["user_id = ?"]
         const params: unknown[] = [user.id]
 
-        if (["card_order", "deposit", "refund", "fee"].includes(typeFilter)) {
+        if (["card_order", "card_spend", "deposit", "refund", "fee"].includes(typeFilter)) {
             clauses.push("type = ?")
             params.push(typeFilter)
         }
@@ -27,7 +27,7 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
 
         const { results } = await env.DB
             .prepare(
-                `SELECT id, user_id, order_id, type, amount_usd, currency, network, tx_hash, status, description, created_at
+                `SELECT id, user_id, order_id, card_id, type, amount_usd, currency, network, tx_hash, status, description, created_at
                  FROM transactions
                  WHERE ${clauses.join(" AND ")}
                  ORDER BY created_at DESC LIMIT 200`
@@ -51,6 +51,7 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
             transactions: rows.map((t) => ({
                 id: t.id,
                 orderId: t.order_id,
+                cardId: t.card_id || null,
                 type: t.type,
                 amountUsd: t.amount_usd,
                 currency: t.currency,

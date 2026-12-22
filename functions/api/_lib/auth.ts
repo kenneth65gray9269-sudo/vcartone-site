@@ -1,10 +1,11 @@
 import { generateId, randomHex, sha256Hex } from "./crypto"
+import { errorResponse } from "./http"
 import type { OrderRow, PublicOrder, PublicUser, UserRow } from "./types"
 
 export const SESSION_COOKIE_NAME = "vcartone_session"
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60 // 7 days
 
-export const USER_SELECT_COLS = `id, name, email, password_hash, password_salt, email_verified, status, kyc_tier, kyc_status, email_orders_opt_in, email_security_opt_in, email_marketing_opt_in, created_at, updated_at`
+export const USER_SELECT_COLS = `id, name, email, password_hash, password_salt, email_verified, status, role, kyc_tier, kyc_status, email_orders_opt_in, email_security_opt_in, email_marketing_opt_in, created_at, updated_at`
 
 export function toPublicUser(row: UserRow): PublicUser {
     return {
@@ -13,6 +14,7 @@ export function toPublicUser(row: UserRow): PublicUser {
         email: row.email,
         emailVerified: row.email_verified === 1,
         status: row.status,
+        role: row.role === "admin" ? "admin" : "user",
         kycTier: row.kyc_tier ?? 0,
         kycStatus: row.kyc_status || "unverified",
         emailOrdersOptIn: row.email_orders_opt_in !== 0,
@@ -30,6 +32,7 @@ export function toPublicOrder(row: OrderRow): PublicOrder {
         amountUsd: row.amount_usd,
         walletAddress: row.wallet_address,
         txHash: row.tx_hash,
+        txLink: row.tx_link || null,
         status: row.status,
         notes: row.notes,
         createdAt: row.created_at,
@@ -90,7 +93,7 @@ export async function getAuthenticatedUser(db: D1Database, request: Request): Pr
     const nowIso = new Date().toISOString()
     const row = await db
         .prepare(
-            `SELECT u.id, u.name, u.email, u.password_hash, u.password_salt, u.email_verified, u.status,
+            `SELECT u.id, u.name, u.email, u.password_hash, u.password_salt, u.email_verified, u.status, u.role,
                     u.kyc_tier, u.kyc_status, u.email_orders_opt_in, u.email_security_opt_in, u.email_marketing_opt_in,
                     u.created_at, u.updated_at
              FROM sessions s
@@ -102,6 +105,30 @@ export async function getAuthenticatedUser(db: D1Database, request: Request): Pr
         .first<UserRow>()
 
     return row || null
+}
+
+/**
+ * Server-side RBAC guard for /api/operator/* endpoints.
+ * Requires BOTH a valid HttpOnly session cookie AND user.role === 'admin' in D1.
+ */
+export async function requireAdmin(
+    db: D1Database,
+    request: Request
+): Promise<{ ok: true; user: UserRow } | { ok: false; response: Response }> {
+    const user = await getAuthenticatedUser(db, request)
+    if (!user) {
+        return {
+            ok: false,
+            response: errorResponse("Authentication required.", 401, "unauthorized"),
+        }
+    }
+    if (user.role !== "admin") {
+        return {
+            ok: false,
+            response: errorResponse("Operator access required.", 403, "forbidden"),
+        }
+    }
+    return { ok: true, user }
 }
 
 export async function deleteSessionFromRequest(db: D1Database, request: Request): Promise<void> {

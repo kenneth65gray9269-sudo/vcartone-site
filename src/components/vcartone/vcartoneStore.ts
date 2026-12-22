@@ -7,8 +7,9 @@ export interface VUser {
     email: string
     emailVerified: boolean
     status: "active" | "suspended"
+    role?: "user" | "admin"
     kycTier?: number
-    kycStatus?: "unverified" | "pending" | "approved" | "rejected"
+    kycStatus?: "unverified" | "pending" | "approved" | "rejected" | "verified"
     emailOrdersOptIn?: boolean
     emailSecurityOptIn?: boolean
     emailMarketingOptIn?: boolean
@@ -22,6 +23,7 @@ export interface VOrder {
     amountUsd: number
     walletAddress: string
     txHash: string | null
+    txLink?: string | null
     status: "awaiting_payment" | "pending_review" | "fulfilled" | "cancelled"
     notes: string | null
     createdAt: string
@@ -31,7 +33,8 @@ export interface VOrder {
 export interface VTransaction {
     id: string
     orderId: string | null
-    type: "card_order" | "deposit" | "refund" | "fee"
+    cardId?: string | null
+    type: "card_order" | "card_spend" | "deposit" | "refund" | "fee"
     amountUsd: number
     currency: string
     network: string | null
@@ -51,13 +54,28 @@ export interface VCard {
     expYear: number
     currency: string
     status: "active" | "frozen" | "expired" | "pending"
+    balanceUsd: number
     spendingLimitUsd: number
+    createdAt: string
+}
+
+export interface VTopupRequest {
+    id: string
+    cardId: string
+    network: string
+    requestedAmountUsd: number
+    verifiedAmountUsd: number | null
+    txHash: string | null
+    txLink: string | null
+    status: "pending_review" | "approved" | "rejected"
+    operatorNote: string | null
+    reviewedAt: string | null
     createdAt: string
 }
 
 export interface VKycInfo {
     tier: number
-    status: "unverified" | "pending" | "approved" | "rejected"
+    status: "unverified" | "pending" | "approved" | "rejected" | "verified"
     perOrderLimitUsd: number
     monthlyLimitUsd: number
     usedMonthlyUsd: number
@@ -102,6 +120,7 @@ export interface VDashboardData {
     orders: VOrder[]
     transactions: VTransaction[]
     cards: VCard[]
+    topups?: VTopupRequest[]
 }
 
 export interface ApiResult<T = Record<string, unknown>> {

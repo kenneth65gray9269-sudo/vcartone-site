@@ -4,6 +4,7 @@ import Layout from "./components/Layout"
 import HomePage from "./pages/HomePage"
 import AuthPage from "./pages/AuthPage"
 import AccountPage from "./pages/AccountPage"
+import OperatorPage from "./pages/OperatorPage"
 import PricingPage from "./pages/PricingPage"
 import AboutPage from "./pages/AboutPage"
 import BlogPage from "./pages/BlogPage"
@@ -41,6 +42,7 @@ export default function App() {
                     <Route path="/waitlist" element={<AuthPage />} />
                     <Route path="/login" element={<AuthPage />} />
                     <Route path="/account" element={<AccountPage />} />
+                    <Route path="/ops" element={<OperatorPage />} />
                     <Route path="/pricing" element={<PricingPage />} />
                     <Route path="/about" element={<AboutPage />} />
                     <Route path="/blog" element={<BlogPage />} />

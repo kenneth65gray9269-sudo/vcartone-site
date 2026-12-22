@@ -387,7 +387,8 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                 plan: selectedPlan.id,
                 network: selectedNet.id,
                 initialLoadUsd: initialLoad,
-                txHash: txHash.trim() || undefined,
+                txHash: txHash.trim().startsWith("https://") ? undefined : txHash.trim() || undefined,
+                txLink: txHash.trim().startsWith("https://") ? txHash.trim() : undefined,
                 notes: notes.trim() || undefined,
             }),
         })

@@ -10,7 +10,7 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
 
         const { results } = await env.DB
             .prepare(
-                `SELECT id, user_id, order_id, label, brand, last4, exp_month, exp_year, currency, status, spending_limit_usd, created_at, updated_at
+                `SELECT id, user_id, order_id, label, brand, last4, exp_month, exp_year, currency, status, balance_usd, spending_limit_usd, created_at, updated_at
                  FROM cards
                  WHERE user_id = ?
                  ORDER BY created_at DESC`
@@ -30,6 +30,7 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
                 expYear: c.exp_year,
                 currency: c.currency,
                 status: c.status,
+                balanceUsd: Number(c.balance_usd ?? 0),
                 spendingLimitUsd: c.spending_limit_usd,
                 createdAt: c.created_at,
             })),

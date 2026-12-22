@@ -3,7 +3,7 @@ import { CATALOG_NETWORKS, CATALOG_PLANS } from "./_lib/catalog"
 import { generateId } from "./_lib/crypto"
 import { getKycLimits, getRolling30DayOrderTotal } from "./_lib/db"
 import { escapeHtml, renderBrandedEmail, renderPrimaryButton, renderSummaryTable, sendEmail } from "./_lib/email"
-import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "./_lib/http"
+import { cleanText, errorResponse, getClientIp, jsonResponse, parsePaymentReference, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext, OrderRow } from "./_lib/types"
 
@@ -15,7 +15,7 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
 
         const { results } = await env.DB
             .prepare(
-                `SELECT id, user_id, plan, network, amount_usd, wallet_address, tx_hash, status, notes, created_at, updated_at
+                `SELECT id, user_id, plan, network, amount_usd, wallet_address, tx_hash, tx_link, status, notes, created_at, updated_at
                  FROM orders
                  WHERE user_id = ?
                  ORDER BY created_at DESC`
@@ -46,7 +46,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         const planId = cleanText(body.plan, 64)
         const networkId = cleanText(body.network, 64)
-        const txHashRaw = cleanText(body.txHash, 140)
+        const { txHash, txLink } = parsePaymentReference(body.txHash, body.txLink)
         const notes = cleanText(body.notes, 500)
         const initialLoadRaw = Number(body.initialLoadUsd ?? 0)
 
@@ -99,8 +99,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             )
         }
 
-        const txHash = txHashRaw.length >= 6 ? txHashRaw : null
-        const status: OrderRow["status"] = txHash ? "pending_review" : "awaiting_payment"
+        const status: OrderRow["status"] = txHash || txLink ? "pending_review" : "awaiting_payment"
         const id = generateId("ord")
         const txId = generateId("txn")
         const now = new Date().toISOString()
@@ -108,10 +107,10 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         await env.DB.batch([
             env.DB
                 .prepare(
-                    `INSERT INTO orders (id, user_id, plan, network, amount_usd, wallet_address, tx_hash, status, notes, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                    `INSERT INTO orders (id, user_id, plan, network, amount_usd, wallet_address, tx_hash, tx_link, status, notes, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
                 )
-                .bind(id, user.id, plan.name, network.label, totalUsd, network.walletAddress, txHash, status, notes || null, now, now),
+                .bind(id, user.id, plan.name, network.label, totalUsd, network.walletAddress, txHash, txLink, status, notes || null, now, now),
             env.DB
                 .prepare(
                     `INSERT INTO transactions (id, user_id, order_id, type, amount_usd, currency, network, tx_hash, status, description, created_at)
@@ -128,6 +127,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             amount_usd: totalUsd,
             wallet_address: network.walletAddress,
             tx_hash: txHash,
+            tx_link: txLink,
             status,
             notes: notes || null,
             created_at: now,
@@ -153,11 +153,12 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                         { label: "Network", value: network.label },
                         { label: "Status", value: status },
                         { label: "TX Hash", value: txHash || "Not provided yet", monospace: Boolean(txHash) },
+                        { label: "Explorer Link", value: txLink || "—", monospace: Boolean(txLink) },
                         { label: "Notes", value: notes || "—" },
                     ])}
                 `,
             }),
-            text: `New order ${id}\nCustomer: ${user.name} (${user.email})\nPlan: ${plan.name}\nAmount: $${totalUsd.toFixed(2)} USD\nNetwork: ${network.label}\nStatus: ${status}\nTX Hash: ${txHash || "None"}\nNotes: ${notes || "-"}\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
+            text: `New order ${id}\nCustomer: ${user.name} (${user.email})\nPlan: ${plan.name}\nAmount: $${totalUsd.toFixed(2)} USD\nNetwork: ${network.label}\nStatus: ${status}\nTX Hash: ${txHash || "None"}\nExplorer Link: ${txLink || "-"}\nNotes: ${notes || "-"}\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
         })
 
         if (user.email_orders_opt_in !== 0) {

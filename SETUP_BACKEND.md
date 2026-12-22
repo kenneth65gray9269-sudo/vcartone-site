@@ -52,3 +52,11 @@ To mark an order as fulfilled after verifying the crypto payment:
 ```bash
 npx wrangler d1 execute vcartone-db --remote --command "UPDATE orders SET status = 'fulfilled', updated_at = datetime('now') WHERE id = 'ord_XXXX';"
 ```
+
+## Operator Console (`/ops`) RBAC Setup
+
+Promote your own verified user email to `admin` directly in remote D1 (zero hardcoded admin accounts or passwords):
+
+```bash
+npx wrangler d1 execute vcartone-db --remote --command="UPDATE users SET role = 'admin' WHERE email = 'YOUR_EMAIL';"
+```

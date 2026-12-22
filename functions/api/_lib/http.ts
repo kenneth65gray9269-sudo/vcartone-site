@@ -44,10 +44,48 @@ export function cleanText(value: unknown, maxLen: number): string {
     return value.trim().slice(0, maxLen)
 }
 
+/**
+ * Accepts only valid https:// URLs for blockchain explorer links (prevents javascript: XSS).
+ */
+export function sanitizeTxLink(value: unknown): string | null {
+    if (typeof value !== "string") return null
+    const trimmed = value.trim()
+    if (!trimmed || trimmed.length > 400) return null
+    try {
+        const parsed = new URL(trimmed)
+        if (parsed.protocol !== "https:") return null
+        return parsed.toString()
+    } catch {
+        return null
+    }
+}
+
+/**
+ * Accepts plain alphanumeric/hex/hyphen/underscore transaction hashes.
+ */
+export function sanitizeTxHash(value: unknown): string | null {
+    if (typeof value !== "string") return null
+    const trimmed = value.trim()
+    if (!trimmed || trimmed.length < 6 || trimmed.length > 140) return null
+    if (!/^[a-zA-Z0-9._:-]+$/.test(trimmed)) return null
+    return trimmed
+}
+
+export function parsePaymentReference(rawHash: unknown, rawLink: unknown): { txHash: string | null; txLink: string | null } {
+    let txLink = sanitizeTxLink(rawLink)
+    let txHash = sanitizeTxHash(rawHash)
+
+    // Allow users who paste a full https:// explorer link directly into the txHash field
+    if (!txLink && typeof rawHash === "string" && rawHash.trim().startsWith("https://")) {
+        txLink = sanitizeTxLink(rawHash)
+        txHash = null
+    }
+    return { txHash, txLink }
+}
+
 export function isOriginAllowed(request: Request, env: Env): boolean {
     const origin = request.headers.get("Origin")
     if (!origin) {
-        // Allow same-origin / non-browser requests without Origin header
         return true
     }
 
@@ -66,9 +104,7 @@ export function isOriginAllowed(request: Request, env: Env): boolean {
     try {
         const parsed = new URL(origin)
         if (allowed.has(parsed.origin)) return true
-        // Allow preview subdomains on vcartone-site.pages.dev
         if (parsed.protocol === "https:" && parsed.hostname.endsWith(".vcartone-site.pages.dev")) return true
-        // Allow localhost for local development
         if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") return true
         return false
     } catch {

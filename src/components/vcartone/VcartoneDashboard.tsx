@@ -1,9 +1,11 @@
 import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
+import QRCode from "qrcode"
 import {
     apiRequest,
     emitAuthUpdated,
     logoutSession,
+    type VCard,
     type VDashboardData,
     type VKycRequest,
     type VSessionInfo,
@@ -244,6 +246,16 @@ function truncateHash(hash: string): string {
     return `${hash.slice(0, 10)}…${hash.slice(-6)}`
 }
 
+const TOPUP_NETWORKS = [
+    { id: "usdt_trc20", label: "USDT (Tron TRC-20)", walletAddress: "TUm6Rk2rWs1j1HiSdHgHof4a3ScsxhENLB" },
+    { id: "trx", label: "TRX (Tron)", walletAddress: "TUm6Rk2rWs1j1HiSdHgHof4a3ScsxhENLB" },
+    { id: "sol", label: "SOL (Solana)", walletAddress: "E5QTCyEaqakYkWQNmn2BFpgJL9rvkCCV11XdZVm9GEp8" },
+    { id: "eth_erc20", label: "ETH (Ethereum ERC-20)", walletAddress: "0x3ae2b72cC736268bde782Bca5AfbA162035f7E12" },
+    { id: "bnb_bep20", label: "BNB (BSC BEP-20)", walletAddress: "0x3ae2b72cC736268bde782Bca5AfbA162035f7E12" },
+    { id: "btc", label: "BTC (Bitcoin Native SegWit)", walletAddress: "bc1qfca0la8737zka20vhtf29fcfjd6ud8ws0xhcyn" },
+    { id: "ada", label: "ADA (Cardano)", walletAddress: "addr1q9qgavfrscrwmhhdeg3gwnqvdu008wpnum6t8ymdg8n3x8rl346hatyh3qkgwf5assdk908gkyfksaprwdg549w9lejqevc353" },
+] as const
+
 export default function VcartoneDashboard() {
     const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
@@ -280,6 +292,15 @@ export default function VcartoneDashboard() {
     const [busy, setBusy] = useState(false)
     const [msg, setMsg] = useState("")
     const [err, setErr] = useState("")
+
+    const [topupCard, setTopupCard] = useState<VCard | null>(null)
+    const [topupAmount, setTopupAmount] = useState("50")
+    const [topupNetwork, setTopupNetwork] = useState<string>(TOPUP_NETWORKS[0].id)
+    const [topupTxRef, setTopupTxRef] = useState("")
+    const [topupQr, setTopupQr] = useState("")
+    const [topupCopied, setTopupCopied] = useState(false)
+    const [topupBusy, setTopupBusy] = useState(false)
+    const [topupErr, setTopupErr] = useState("")
 
     const card: CSSProperties = {
         background: C.surface,
@@ -487,6 +508,84 @@ export default function VcartoneDashboard() {
         setMsg(res.data.message || "Other devices signed out.")
         const sRes = await apiRequest<{ sessions?: VSessionInfo[] }>("/api/auth/sessions")
         if (sRes.ok) setSessions(sRes.data.sessions || [])
+    }
+
+    const selectedTopupNetwork = TOPUP_NETWORKS.find((n) => n.id === topupNetwork) || TOPUP_NETWORKS[0]
+
+    useEffect(() => {
+        if (!topupCard) return
+        let cancelled = false
+        QRCode.toDataURL(selectedTopupNetwork.walletAddress, {
+            width: 176,
+            margin: 1,
+            color: { dark: "#0F172A", light: "#FFFFFF" },
+        })
+            .then((url) => {
+                if (!cancelled) setTopupQr(url)
+            })
+            .catch(() => {
+                if (!cancelled) setTopupQr("")
+            })
+        return () => {
+            cancelled = true
+        }
+    }, [topupCard, selectedTopupNetwork.walletAddress])
+
+    const openTopupModal = (target: VCard) => {
+        setTopupCard(target)
+        setTopupAmount("50")
+        setTopupNetwork(TOPUP_NETWORKS[0].id)
+        setTopupTxRef("")
+        setTopupCopied(false)
+        setTopupErr("")
+    }
+
+    const handleCopyTopupWallet = async () => {
+        try {
+            await navigator.clipboard.writeText(selectedTopupNetwork.walletAddress)
+            setTopupCopied(true)
+            setTimeout(() => setTopupCopied(false), 1800)
+        } catch {
+            setTopupErr("Could not copy address automatically. Please select and copy it.")
+        }
+    }
+
+    const handleTopupSubmit = async (e: FormEvent) => {
+        e.preventDefault()
+        if (!topupCard) return
+        setTopupErr("")
+        const amountNum = Number(topupAmount)
+        if (!Number.isFinite(amountNum) || amountNum < 10 || amountNum > 2500) {
+            setTopupErr("Top-up amount must be between $10 and $2,500 USD.")
+            return
+        }
+        const trimmedRef = topupTxRef.trim()
+        if (!trimmedRef) {
+            setTopupErr("Please paste your transaction hash or https:// explorer link.")
+            return
+        }
+        const isUrl = /^https:\/\//i.test(trimmedRef)
+        setTopupBusy(true)
+        const res = await apiRequest<{ ok?: boolean; error?: string }>("/api/cards/topup", {
+            method: "POST",
+            body: JSON.stringify({
+                cardId: topupCard.id,
+                network: selectedTopupNetwork.id,
+                amountUsd: Number(amountNum.toFixed(2)),
+                txHash: isUrl ? undefined : trimmedRef,
+                txLink: isUrl ? trimmedRef : undefined,
+            }),
+        })
+        setTopupBusy(false)
+        if (!res.ok) {
+            setTopupErr(res.error || "Unable to submit top-up request.")
+            return
+        }
+        setTopupCard(null)
+        setTopupTxRef("")
+        setErr("")
+        setMsg("Top-up request submitted! Our team will verify your payment and credit your card balance shortly.")
+        await loadDashboard()
     }
 
     const handleLogout = async () => {
@@ -819,7 +918,7 @@ export default function VcartoneDashboard() {
                                                 holderLabel={user.name}
                                                 status={data.cards[0].status.toUpperCase()}
                                                 tierBadge="VIRTUAL"
-                                                balanceLabel={`$${data.cards[0].spendingLimitUsd.toLocaleString()}`}
+                                                balanceLabel={`$${Number(data.cards[0].balanceUsd ?? 0).toFixed(2)}`}
                                                 compact
                                             />
                                         ) : (
@@ -1009,8 +1108,8 @@ export default function VcartoneDashboard() {
                                                     </div>
                                                 </div>
                                                 <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                                                    <span style={{ fontSize: 14, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
-                                                        ${tx.amountUsd.toFixed(2)}
+                                                    <span style={{ fontSize: 14, fontWeight: 700, color: tx.type === "deposit" || tx.type === "refund" ? C.successText : tx.type === "card_spend" || tx.type === "fee" ? C.dangerText : C.ink, fontVariantNumeric: "tabular-nums" }}>
+                                                        {tx.type === "deposit" || tx.type === "refund" ? "+" : tx.type === "card_spend" || tx.type === "fee" ? "-" : ""}${tx.amountUsd.toFixed(2)}
                                                     </span>
                                                     <Pill label={tx.status} status={tx.status} />
                                                 </div>
@@ -1063,9 +1162,16 @@ export default function VcartoneDashboard() {
                                                 holderLabel={user.name}
                                                 status={c.status.toUpperCase()}
                                                 tierBadge="VIRTUAL"
+                                                balanceLabel={`$${Number(c.balanceUsd ?? 0).toFixed(2)}`}
                                                 compact
                                             />
-                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, paddingTop: 4, borderTop: `1px solid ${C.borderSoft}` }}>
+                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, paddingTop: 8, borderTop: `1px solid ${C.borderSoft}` }}>
+                                                <div>
+                                                    <div style={{ fontSize: 11, color: C.muted }}>Balance</div>
+                                                    <div style={{ fontSize: 13.5, fontWeight: 700, color: C.primary, fontVariantNumeric: "tabular-nums" }}>
+                                                        ${Number(c.balanceUsd ?? 0).toFixed(2)}
+                                                    </div>
+                                                </div>
                                                 <div>
                                                     <div style={{ fontSize: 11, color: C.muted }}>Limit</div>
                                                     <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>${c.spendingLimitUsd.toLocaleString()}</div>
@@ -1081,8 +1187,81 @@ export default function VcartoneDashboard() {
                                                     <Pill label={c.status} status={c.status} />
                                                 </div>
                                             </div>
+                                            {c.status === "active" && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => openTopupModal(c)}
+                                                    style={{ ...primaryBtn, width: "100%", padding: "9px 14px", fontSize: 13 }}
+                                                >
+                                                    <Icon size={15}>
+                                                        <line x1="12" y1="5" x2="12" y2="19" />
+                                                        <line x1="5" y1="12" x2="19" y2="12" />
+                                                    </Icon>
+                                                    Request Top-Up
+                                                </button>
+                                            )}
                                         </div>
                                     ))}
+                                </div>
+                            )}
+
+                            {(data.topups || []).length > 0 && (
+                                <div style={{ ...card, marginTop: 20 }}>
+                                    <h2 style={{ margin: "0 0 14px", fontSize: 15.5, fontWeight: 700, color: C.ink }}>Recent Top-Up Requests</h2>
+                                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                                        {(data.topups || []).slice(0, 10).map((t) => {
+                                            const cardMatch = data.cards.find((x) => x.id === t.cardId)
+                                            return (
+                                                <div
+                                                    key={t.id}
+                                                    style={{
+                                                        padding: "12px 14px",
+                                                        borderRadius: 12,
+                                                        background: C.surfaceMuted,
+                                                        border: `1px solid ${C.borderSoft}`,
+                                                        display: "flex",
+                                                        justifyContent: "space-between",
+                                                        alignItems: "center",
+                                                        gap: 12,
+                                                        flexWrap: "wrap",
+                                                    }}
+                                                >
+                                                    <div style={{ minWidth: 0 }}>
+                                                        <div style={{ fontSize: 13.5, fontWeight: 600, color: C.ink }}>
+                                                            {cardMatch ? `${cardMatch.label} (•••• ${cardMatch.last4})` : t.cardId}
+                                                        </div>
+                                                        <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>
+                                                            {t.network} · {new Date(t.createdAt).toLocaleDateString()}
+                                                            {t.txLink && /^https:\/\//i.test(t.txLink) ? (
+                                                                <>
+                                                                    {" · "}
+                                                                    <a href={t.txLink} target="_blank" rel="noopener noreferrer" style={{ color: C.primary, textDecoration: "none", fontWeight: 600 }}>
+                                                                        View TX →
+                                                                    </a>
+                                                                </>
+                                                            ) : t.txHash ? (
+                                                                ` · ${truncateHash(t.txHash)}`
+                                                            ) : null}
+                                                        </div>
+                                                        {t.operatorNote && (
+                                                            <div style={{ fontSize: 12, color: C.text, marginTop: 4 }}>Note: {t.operatorNote}</div>
+                                                        )}
+                                                    </div>
+                                                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                                                        <div style={{ textAlign: "right" }}>
+                                                            <div style={{ fontSize: 14, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
+                                                                ${Number(t.verifiedAmountUsd ?? t.requestedAmountUsd).toFixed(2)}
+                                                            </div>
+                                                            {t.verifiedAmountUsd != null && t.verifiedAmountUsd !== t.requestedAmountUsd && (
+                                                                <div style={{ fontSize: 11, color: C.subtle }}>req. ${t.requestedAmountUsd.toFixed(2)}</div>
+                                                            )}
+                                                        </div>
+                                                        <Pill label={t.status.replace("_", " ")} status={t.status} />
+                                                    </div>
+                                                </div>
+                                            )
+                                        })}
+                                    </div>
                                 </div>
                             )}
                         </div>
@@ -1111,6 +1290,7 @@ export default function VcartoneDashboard() {
                                         style={{ ...inputStyle, width: "auto" }}
                                     >
                                         <option value="">All types</option>
+                                        <option value="card_spend">Card Spend</option>
                                         <option value="card_order">Card Order</option>
                                         <option value="deposit">Deposit</option>
                                         <option value="refund">Refund</option>
@@ -1162,13 +1342,13 @@ export default function VcartoneDashboard() {
                                                 <tr key={tx.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
                                                     <td style={{ padding: "13px 8px", color: C.ink, fontWeight: 600 }}>
                                                         {tx.description}
-                                                        <div style={{ fontSize: 11.5, color: C.subtle, fontWeight: 500, marginTop: 2 }}>{tx.type}</div>
+                                                        <div style={{ fontSize: 11.5, color: C.subtle, fontWeight: 500, marginTop: 2 }}>{tx.type.replace(/_/g, " ")}</div>
                                                     </td>
                                                     <td style={{ padding: "13px 8px", color: C.text }}>{tx.network || tx.currency}</td>
                                                     <td style={{ padding: "13px 8px", color: C.muted, whiteSpace: "nowrap" }}>{new Date(tx.createdAt).toLocaleDateString()}</td>
                                                     <td style={{ padding: "13px 8px" }}><Pill label={tx.status} status={tx.status} /></td>
-                                                    <td style={{ padding: "13px 8px", textAlign: "right", fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
-                                                        ${tx.amountUsd.toFixed(2)}
+                                                    <td style={{ padding: "13px 8px", textAlign: "right", fontWeight: 700, color: tx.type === "deposit" || tx.type === "refund" ? C.successText : tx.type === "card_spend" || tx.type === "fee" ? C.dangerText : C.ink, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                                                        {tx.type === "deposit" || tx.type === "refund" ? "+" : tx.type === "card_spend" || tx.type === "fee" ? "-" : ""}${tx.amountUsd.toFixed(2)}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -1448,6 +1628,182 @@ export default function VcartoneDashboard() {
                     )}
                 </div>
             </div>
+
+            {/* TOP-UP MODAL */}
+            {topupCard && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Request Card Top-Up"
+                    onClick={() => !topupBusy && setTopupCard(null)}
+                    style={{
+                        position: "fixed",
+                        inset: 0,
+                        zIndex: 1000,
+                        background: "rgba(15, 23, 42, 0.52)",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: 16,
+                    }}
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            width: "100%",
+                            maxWidth: 480,
+                            maxHeight: "92vh",
+                            overflowY: "auto",
+                            background: C.surface,
+                            border: `1px solid ${C.border}`,
+                            borderRadius: 18,
+                            padding: 24,
+                            boxShadow: "0 20px 50px rgba(15, 23, 42, 0.22)",
+                        }}
+                    >
+                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 12, marginBottom: 16 }}>
+                            <div>
+                                <h2 style={{ margin: 0, fontSize: 19, fontWeight: 700, color: C.ink }}>Request Card Top-Up</h2>
+                                <p style={{ margin: "4px 0 0", fontSize: 13, color: C.muted }}>
+                                    {topupCard.label} · {topupCard.brand} •••• {topupCard.last4}
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !topupBusy && setTopupCard(null)}
+                                aria-label="Close"
+                                style={{
+                                    background: C.surfaceMuted,
+                                    border: `1px solid ${C.border}`,
+                                    borderRadius: 8,
+                                    width: 32,
+                                    height: 32,
+                                    cursor: "pointer",
+                                    color: C.muted,
+                                    fontSize: 16,
+                                    lineHeight: 1,
+                                }}
+                            >
+                                ×
+                            </button>
+                        </div>
+
+                        {topupErr && (
+                            <div style={{ marginBottom: 14, padding: "10px 12px", borderRadius: 10, background: C.dangerBg, border: `1px solid ${C.dangerBorder}`, color: C.dangerText, fontSize: 13 }}>
+                                {topupErr}
+                            </div>
+                        )}
+
+                        <form onSubmit={(e) => void handleTopupSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                                <div>
+                                    <label style={labelStyle}>Amount (USD)</label>
+                                    <input
+                                        type="number"
+                                        min={10}
+                                        max={2500}
+                                        step="0.01"
+                                        required
+                                        value={topupAmount}
+                                        onChange={(e) => setTopupAmount(e.target.value)}
+                                        style={inputStyle}
+                                    />
+                                    <div style={{ fontSize: 11.5, color: C.subtle, marginTop: 4 }}>$10 – $2,500</div>
+                                </div>
+                                <div>
+                                    <label style={labelStyle}>Crypto Network</label>
+                                    <select
+                                        value={topupNetwork}
+                                        onChange={(e) => {
+                                            setTopupNetwork(e.target.value)
+                                            setTopupCopied(false)
+                                        }}
+                                        style={inputStyle}
+                                    >
+                                        {TOPUP_NETWORKS.map((n) => (
+                                            <option key={n.id} value={n.id}>
+                                                {n.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div
+                                style={{
+                                    padding: 14,
+                                    borderRadius: 12,
+                                    background: C.surfaceMuted,
+                                    border: `1px solid ${C.border}`,
+                                    display: "flex",
+                                    flexDirection: "column",
+                                    alignItems: "center",
+                                    gap: 10,
+                                }}
+                            >
+                                <div style={{ fontSize: 12, fontWeight: 600, color: C.text, textAlign: "center" }}>
+                                    Send exact USD equivalent on <strong>{selectedTopupNetwork.label}</strong>
+                                </div>
+                                {topupQr && (
+                                    <img
+                                        src={topupQr}
+                                        alt={`${selectedTopupNetwork.label} wallet QR code`}
+                                        width={156}
+                                        height={156}
+                                        style={{ borderRadius: 10, border: `1px solid ${C.border}`, background: "#FFFFFF", padding: 6 }}
+                                    />
+                                )}
+                                <div
+                                    style={{
+                                        width: "100%",
+                                        padding: "9px 10px",
+                                        borderRadius: 8,
+                                        background: C.surface,
+                                        border: `1px solid ${C.border}`,
+                                        fontSize: 11.5,
+                                        color: C.ink,
+                                        fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                                        wordBreak: "break-all",
+                                        textAlign: "center",
+                                    }}
+                                >
+                                    {selectedTopupNetwork.walletAddress}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => void handleCopyTopupWallet()}
+                                    style={{ ...secondaryBtn, padding: "7px 14px", fontSize: 12.5 }}
+                                >
+                                    {topupCopied ? "Copied!" : "Copy Wallet Address"}
+                                </button>
+                            </div>
+
+                            <div>
+                                <label style={labelStyle}>Transaction Hash or Explorer Link</label>
+                                <input
+                                    required
+                                    value={topupTxRef}
+                                    onChange={(e) => setTopupTxRef(e.target.value)}
+                                    placeholder="Paste TX hash or https:// explorer URL"
+                                    style={inputStyle}
+                                />
+                                <div style={{ fontSize: 11.5, color: C.subtle, marginTop: 4 }}>
+                                    Balance is credited manually after our team verifies the transaction.
+                                </div>
+                            </div>
+
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 4 }}>
+                                <button type="button" onClick={() => setTopupCard(null)} disabled={topupBusy} style={secondaryBtn}>
+                                    Cancel
+                                </button>
+                                <button type="submit" disabled={topupBusy} style={primaryBtn}>
+                                    {topupBusy ? "Submitting…" : "Submit Top-Up Request"}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </div>
     )
 }
