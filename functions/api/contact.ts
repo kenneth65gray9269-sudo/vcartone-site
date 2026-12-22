@@ -1,5 +1,5 @@
 import { generateId } from "./_lib/crypto"
-import { sendEmail } from "./_lib/email"
+import { escapeHtml, renderBrandedEmail, renderSummaryTable, sendEmail } from "./_lib/email"
 import { cleanText, errorResponse, getClientIp, isValidEmail, jsonResponse, normalizeEmail, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext } from "./_lib/types"
@@ -36,23 +36,29 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             .run()
 
         const notifyTo = env.CONTACT_NOTIFY_TO?.trim() || "info@vcartone.com"
-        const safeName = name.replace(/[<>]/g, "")
-        const safeTopic = topic.replace(/[<>]/g, "")
-        const safeMessage = message.replace(/[<>]/g, "").replace(/\n/g, "<br/>")
+        const safeMessage = escapeHtml(message).replace(/\n/g, "<br/>")
 
         const emailResult = await sendEmail(env, {
             to: notifyTo,
             replyTo: email,
             subject: `[Vcartone Contact] ${topic} — ${name}`,
-            html: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;">
-                <h3>New contact message</h3>
-                <p><strong>ID:</strong> ${id}<br/>
-                <strong>Name:</strong> ${safeName}<br/>
-                <strong>Email:</strong> ${email}<br/>
-                <strong>Topic:</strong> ${safeTopic}</p>
-                <p>${safeMessage}</p>
-            </div>`,
-            text: `New contact message (${id})\nName: ${name}\nEmail: ${email}\nTopic: ${topic}\n\n${message}`,
+            html: renderBrandedEmail({
+                preheader: `New contact message from ${name}`,
+                badge: "Contact Form",
+                title: "New contact message",
+                bodyHtml: `
+                    ${renderSummaryTable([
+                        { label: "Message ID", value: id, monospace: true },
+                        { label: "Name", value: name },
+                        { label: "Email", value: email },
+                        { label: "Topic", value: topic },
+                    ])}
+                    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;color:#0F172A;font-size:14px;line-height:1.6;">
+                        ${safeMessage}
+                    </div>
+                `,
+            }),
+            text: `New contact message (${id})\nName: ${name}\nEmail: ${email}\nTopic: ${topic}\n\n${message}\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
         })
 
         return jsonResponse(

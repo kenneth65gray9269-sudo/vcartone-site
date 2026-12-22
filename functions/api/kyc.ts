@@ -1,7 +1,7 @@
 import { getAuthenticatedUser } from "./_lib/auth"
 import { generateId } from "./_lib/crypto"
 import { getKycLimits, getRolling30DayOrderTotal } from "./_lib/db"
-import { sendEmail } from "./_lib/email"
+import { renderBrandedEmail, renderSummaryTable, sendEmail } from "./_lib/email"
 import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext, KycRequestRow } from "./_lib/types"
@@ -91,24 +91,27 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         ])
 
         const notifyTo = env.CONTACT_NOTIFY_TO?.trim() || "info@vcartone.com"
-        const safeName = fullName.replace(/[<>]/g, "")
-        const safeCountry = country.replace(/[<>]/g, "")
-        const safeNote = (note || "").replace(/[<>]/g, "")
-
         await sendEmail(env, {
             to: notifyTo,
             replyTo: user.email,
-            subject: `[Vcartone KYC Request] ${id} — ${safeName}`,
-            html: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;">
-                <h3>New KYC Verification Request</h3>
-                <p><strong>ID:</strong> ${id}<br/>
-                <strong>Account:</strong> ${user.email}<br/>
-                <strong>Full Name:</strong> ${safeName}<br/>
-                <strong>Country:</strong> ${safeCountry}<br/>
-                <strong>Document Type:</strong> ${docType}<br/>
-                <strong>Note:</strong> ${safeNote || "—"}</p>
-            </div>`,
-            text: `New KYC Request (${id})\nAccount: ${user.email}\nName: ${fullName}\nCountry: ${country}\nDoc Type: ${docType}\nNote: ${note || "-"}`,
+            subject: `[Vcartone KYC Request] ${id} — ${fullName}`,
+            html: renderBrandedEmail({
+                preheader: `New KYC verification request ${id}`,
+                badge: "KYC Review",
+                title: "New KYC verification request",
+                bodyHtml: `
+                    ${renderSummaryTable([
+                        { label: "Request ID", value: id, monospace: true },
+                        { label: "Account", value: user.email },
+                        { label: "Full Name", value: fullName },
+                        { label: "Country", value: country },
+                        { label: "Document Type", value: docType },
+                        { label: "Note", value: note || "—" },
+                    ])}
+                    <p style="margin:12px 0 0 0;color:#64748B;font-size:12.5px;line-height:1.5;">Only non-sensitive metadata is stored in the database. No raw government ID images are retained.</p>
+                `,
+            }),
+            text: `New KYC Request (${id})\nAccount: ${user.email}\nName: ${fullName}\nCountry: ${country}\nDoc Type: ${docType}\nNote: ${note || "-"}\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
         })
 
         return jsonResponse(

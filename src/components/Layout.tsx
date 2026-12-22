@@ -99,14 +99,55 @@ export default function Layout({ children }: { children: ReactNode }) {
                             <p style={{ color: "var(--color-muted-dark)", fontSize: 14, lineHeight: 1.6, maxWidth: 300 }}>
                                 Move money like a message — secure and instant global transfers with virtual cards.
                             </p>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 16, fontSize: 13.5, color: "var(--color-muted-dark)" }}>
-                                <a href={`mailto:${CONTACT_INFO.email}`} style={{ textDecoration: "none", color: "#FFFFFF" }}>
-                                    {CONTACT_INFO.email}
-                                </a>
-                                <a href={`tel:${CONTACT_INFO.phone.replace(/\s+/g, "")}`} style={{ textDecoration: "none" }}>
-                                    {CONTACT_INFO.phone}
-                                </a>
-                                <span>{CONTACT_INFO.address}</span>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16, fontSize: 13.5, color: "var(--color-muted-dark)" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                                    <a href={`mailto:${CONTACT_INFO.email}`} style={{ textDecoration: "none", color: "#FFFFFF" }}>
+                                        {CONTACT_INFO.email}
+                                    </a>
+                                    <a
+                                        href={`tel:${CONTACT_INFO.phone.replace(/[^+0-9]/g, "")}`}
+                                        aria-label="Call Vcartone"
+                                        title="Call Vcartone"
+                                        style={{
+                                            display: "inline-flex",
+                                            alignItems: "center",
+                                            justifyContent: "center",
+                                            width: 30,
+                                            height: 30,
+                                            borderRadius: 8,
+                                            border: "1px solid rgba(255, 255, 255, 0.16)",
+                                            color: "#FFFFFF",
+                                            background: "rgba(255, 255, 255, 0.04)",
+                                            textDecoration: "none",
+                                            flexShrink: 0,
+                                        }}
+                                    >
+                                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                                        </svg>
+                                    </a>
+                                </div>
+                                <div style={{ maxWidth: 280 }}>
+                                    <div style={{ borderRadius: 10, overflow: "hidden", border: "1px solid rgba(255, 255, 255, 0.12)", height: 132, background: "#111620" }}>
+                                        <iframe
+                                            title="Vcartone location map"
+                                            src="https://maps.google.com/maps?q=2952+Wilkinson+Court,+Fort+Myers,+FL+33901,+United+States&z=15&output=embed"
+                                            width="100%"
+                                            height="132"
+                                            style={{ border: 0, display: "block" }}
+                                            loading="lazy"
+                                            referrerPolicy="no-referrer-when-downgrade"
+                                        />
+                                    </div>
+                                    <a
+                                        href="https://maps.google.com/?q=2952+Wilkinson+Court,+Fort+Myers,+FL+33901,+United+States"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        style={{ display: "inline-block", marginTop: 6, fontSize: 12, color: "var(--color-muted-dark)", textDecoration: "underline" }}
+                                    >
+                                        Open in Maps
+                                    </a>
+                                </div>
                             </div>
                         </div>
 
@@ -160,7 +201,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                             color: "var(--color-muted-dark)",
                         }}
                     >
-                        <span>© 2026 {CONTACT_INFO.brandName}. All rights reserved.</span>
+                        <span>© 2020–2026 {CONTACT_INFO.brandName}. All rights reserved.</span>
                         <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
                             <Link to="/privacy" className="vc-nav-link">Privacy policy</Link>
                             <Link to="/refund" className="vc-nav-link">Refund policy</Link>

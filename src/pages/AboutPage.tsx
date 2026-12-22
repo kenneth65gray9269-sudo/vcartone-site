@@ -19,7 +19,7 @@ export default function AboutPage() {
                         </span>
                     </h1>
                     <p style={{ fontSize: 19, color: "var(--color-muted-dark)", lineHeight: 1.6, margin: 0 }}>
-                        Founded in 2021, Vcartone replaces slow wires and hidden FX markups with instant global accounts and virtual cards.
+                        Founded in 2020, Vcartone replaces slow wires and hidden FX markups with instant global accounts and virtual cards.
                     </p>
                 </div>
             </section>

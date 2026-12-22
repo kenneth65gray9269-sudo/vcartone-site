@@ -1,6 +1,6 @@
 import { getAuthenticatedUser } from "./_lib/auth"
 import { generateId } from "./_lib/crypto"
-import { sendEmail } from "./_lib/email"
+import { escapeHtml, renderBrandedEmail, renderSummaryTable, sendEmail } from "./_lib/email"
 import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext, TicketRow } from "./_lib/types"
@@ -70,23 +70,30 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             .run()
 
         const notifyTo = env.CONTACT_NOTIFY_TO?.trim() || "info@vcartone.com"
-        const safeSubject = subject.replace(/[<>]/g, "")
-        const safeMessage = message.replace(/[<>]/g, "").replace(/\n/g, "<br/>")
+        const safeMessage = escapeHtml(message).replace(/\n/g, "<br/>")
 
         await sendEmail(env, {
             to: notifyTo,
             replyTo: user.email,
             subject: `[Vcartone Ticket] ${id} — ${subject}`,
-            html: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;">
-                <h3>New Support Ticket</h3>
-                <p><strong>Ticket ID:</strong> ${id}<br/>
-                <strong>Customer:</strong> ${user.name.replace(/[<>]/g, "")} (${user.email})<br/>
-                <strong>Category:</strong> ${category}<br/>
-                <strong>Order ID:</strong> ${orderId || "—"}<br/>
-                <strong>Subject:</strong> ${safeSubject}</p>
-                <p>${safeMessage}</p>
-            </div>`,
-            text: `New Support Ticket ${id}\nCustomer: ${user.name} (${user.email})\nCategory: ${category}\nOrder: ${orderId || "-"}\nSubject: ${subject}\n\n${message}`,
+            html: renderBrandedEmail({
+                preheader: `New support ticket ${id}: ${subject}`,
+                badge: "Support Ticket",
+                title: "New support ticket",
+                bodyHtml: `
+                    ${renderSummaryTable([
+                        { label: "Ticket ID", value: id, monospace: true },
+                        { label: "Customer", value: `${user.name} (${user.email})` },
+                        { label: "Category", value: category },
+                        { label: "Order ID", value: orderId || "—", monospace: Boolean(orderId) },
+                        { label: "Subject", value: subject },
+                    ])}
+                    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;color:#0F172A;font-size:14px;line-height:1.6;">
+                        ${safeMessage}
+                    </div>
+                `,
+            }),
+            text: `New Support Ticket ${id}\nCustomer: ${user.name} (${user.email})\nCategory: ${category}\nOrder: ${orderId || "-"}\nSubject: ${subject}\n\n${message}\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
         })
 
         return jsonResponse(

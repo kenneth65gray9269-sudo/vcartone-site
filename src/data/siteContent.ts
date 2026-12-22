@@ -202,7 +202,7 @@ export const ABOUT_VALUES = [
 
 export const ABOUT_TIMELINE = [
     {
-        year: "2021",
+        year: "2020",
         title: "Founded in Accra",
         description: "Three friends start Vcartone to fix the cost of sending money home.",
     },
@@ -352,80 +352,147 @@ export const LEGAL_DOCS = {
     },
     privacy: {
         title: "Privacy policy",
-        updated: "Last updated December 1, 2026",
-        intro: "Your privacy matters to us. This policy explains what personal data Vcartone collects, why we collect it and the choices you have.",
+        updated: "Effective December 22, 2026",
+        intro: "This Privacy Policy explains how Vcartone (vcartone.com) collects, uses, stores, and protects personal information when you visit our website, create an account, submit a virtual card order, request identity verification, or contact our team.",
         sections: [
             {
-                heading: "1. What we collect",
+                heading: "1. Scope",
                 body: [
-                    "Information you give us, like your name, contact details and identity documents. Information about how you use Vcartone, like transactions, device details and app activity.",
+                    "This policy applies to all personal information processed through vcartone.com, the Vcartone account dashboard (/account), our contact and newsletter forms, and transactional emails sent from vcartone.com.",
+                    "By creating an account or using Vcartone services, you acknowledge the practices described in this policy.",
                 ],
             },
             {
-                heading: "2. How we use it",
+                heading: "2. Information we collect",
                 body: [
-                    "To open and run your account, process payments, prevent fraud, meet legal obligations and improve our services. We never sell your personal data.",
+                    "Account & Profile Data: Your name, email address, hashed password, email verification status, account preferences (including notification opt-ins), and sign-in timestamps.",
+                    "Orders & Payment Metadata: Virtual card plan selection, order amount in USD, chosen cryptocurrency network, payment wallet reference, submitted blockchain transaction hash (txHash), order status, and optional order notes.",
+                    "KYC Verification Metadata: When you request higher account limits, we collect only non-sensitive metadata — your full name, country, document type, and optional reference note — solely for manual review. We do not collect or store raw unencrypted government ID images or full plaintext card PAN/CVV numbers in our application database.",
+                    "Communications & Support: Messages submitted through the contact form, support tickets linked to your account or orders, and newsletter subscription email addresses.",
+                    "Security & Technical Logs: IP address (used for rate limiting and abuse prevention), user-agent metadata associated with active sessions, and anti-abuse rate-limit counters.",
                 ],
             },
             {
-                heading: "3. Who we share it with",
+                heading: "3. How we use your information",
                 body: [
-                    "Partner banks and payment networks that help us move your money, identity-verification providers, and authorities when the law requires it. Every partner is bound by strict data-protection agreements.",
+                    "We use personal information to authenticate and secure your account, send 6-digit email verification and password reset codes, process and manually verify cryptocurrency-funded virtual card orders, review KYC tier requests, respond to support tickets and contact inquiries, enforce rate limits and prevent fraud, and send optional product updates only when you opt in.",
+                    "We do not sell, rent, or trade your personal information to third parties.",
                 ],
             },
             {
-                heading: "4. How we protect it",
+                heading: "4. Security & Authentication",
                 body: [
-                    "Your data is encrypted in transit and at rest, and access is limited to people who need it to do their job.",
+                    "Passwords are hashed using PBKDF2-SHA256 with unique per-user salts before storage; plaintext passwords are never saved. Authenticated sessions use secure, HttpOnly, SameSite cookies with server-side session tokens stored in our database.",
+                    "All traffic is served over HTTPS with strict transport security (HSTS), Content Security Policy (CSP), and cross-origin CSRF protections on state-changing API requests. Access to operational records is restricted to authorized personnel performing manual order fulfillment and support.",
                 ],
             },
             {
-                heading: "5. Your rights",
+                heading: "5. Third-party service providers",
                 body: [
-                    "You can request a copy of your data, ask us to correct it or, where the law allows, ask us to delete it. You can manage marketing preferences anytime in the app.",
+                    "We rely on trusted infrastructure providers to operate Vcartone: Cloudflare (web hosting, edge security, Pages Functions, and D1 relational database storage), Resend (transactional email delivery for verification codes, order receipts, and alerts), and Google Workspace (business email inbox management).",
+                    "Each provider processes data strictly as needed to deliver its service under its own security and privacy commitments. We may also disclose information when required to comply with applicable law or protect the security of our platform and users.",
                 ],
             },
             {
-                heading: "6. How long we keep it",
+                heading: "6. Cookies & local preferences",
                 body: [
-                    "We keep your data for as long as your account is open and afterwards only for as long as the law requires.",
+                    "Vcartone uses essential HttpOnly session cookies strictly necessary to keep you signed in and protect your account. We do not use third-party advertising trackers or cross-site behavioral cookies.",
+                    "You can manage your email notification preferences (order updates, security alerts, and marketing emails) directly inside your /account dashboard.",
+                ],
+            },
+            {
+                heading: "7. Data retention",
+                body: [
+                    "We retain account, order, and support ticket records for as long as your account remains active and as reasonably necessary for transaction reconciliation, dispute resolution, security auditing, and legal obligations.",
+                    "Expired verification codes, expired session records, and temporary rate-limit entries are periodically purged from the database.",
+                ],
+            },
+            {
+                heading: "8. International transfers",
+                body: [
+                    "Because Vcartone operates using global cloud infrastructure (including Cloudflare and Resend), your information may be processed in countries outside your country of residence. We take reasonable measures to ensure data is handled securely wherever it is processed.",
+                ],
+            },
+            {
+                heading: "9. Your rights (GDPR & CCPA principles)",
+                body: [
+                    "Depending on your jurisdiction, you may request access to the personal data we hold about you, ask us to correct inaccurate information, request deletion of your account and non-essential personal data (subject to recordkeeping requirements), or opt out of marketing emails at any time.",
+                    "To exercise any of these rights, open a support ticket from your /account dashboard or email us using the contact details below.",
+                ],
+            },
+            {
+                heading: "10. Children’s privacy",
+                body: [
+                    "Vcartone is intended solely for individuals aged 18 and older. We do not knowingly collect personal information from anyone under 18. If you believe a minor has provided personal data to us, please contact us immediately so we can remove it.",
+                ],
+            },
+            {
+                heading: "11. Policy updates & contact",
+                body: [
+                    "We may update this Privacy Policy from time to time to reflect changes in our services or legal obligations. The effective date at the top of this page will always show the latest revision.",
+                    "Questions or privacy requests can be sent to privacy@vcartone.com or info@vcartone.com.",
                 ],
             },
         ],
     },
     refund: {
         title: "Refund policy",
-        updated: "Last updated December 1, 2026",
-        intro: "We want every payment to go smoothly. If something goes wrong, here’s how refunds and reversals work at Vcartone.",
+        updated: "Effective December 22, 2026",
+        intro: "Vcartone fulfills virtual card orders manually after verifying cryptocurrency payments on-chain. Because digital card issuance and blockchain transfers carry irreversible settlement steps, please review this policy carefully before placing an order.",
         sections: [
             {
-                heading: "1. Subscription refunds",
+                heading: "1. Scope",
                 body: [
-                    "If you upgrade to Plus or Business and change your mind within 14 days, we’ll refund the subscription fee in full. After that, you can cancel anytime and keep access until the end of your billing period.",
+                    "This Refund Policy applies to all virtual card orders placed through vcartone.com and tracked in your /account dashboard. By submitting an order and sending cryptocurrency payment, you agree to the terms below.",
                 ],
             },
             {
-                heading: "2. Transfers sent in error",
+                heading: "2. Eligible refund scenarios",
                 body: [
-                    "If you send money to the wrong person, contact us immediately. We’ll try to recover the funds, but we can’t guarantee a return once a transfer has been received.",
+                    "Duplicate Payments: If you accidentally send payment twice for the same order ID and we verify both incoming transfers on-chain, the duplicate amount is eligible for a refund.",
+                    "Overpayments: If a verified payment exceeds the required USD order total beyond minor rounding differences, the excess amount may be refunded upon request.",
+                    "Unfulfilled or Cancelled Orders: If you cancel an order before your virtual card has been issued or delivered, the verified payment amount is eligible for a refund.",
+                    "Technical Failure to Deliver: If Vcartone is unable to issue or deliver the virtual card due to an internal platform or fulfillment issue after verifying your payment, you are eligible for a full refund of the order amount received.",
                 ],
             },
             {
-                heading: "3. Card disputes",
+                heading: "3. Non-refundable items & situations",
                 body: [
-                    "If you don’t recognise a card payment or a merchant won’t refund you, raise a dispute from the transaction screen in the app. We’ll keep you updated at every step.",
+                    "Issued or Delivered Virtual Cards: Once a virtual card has been issued and delivered to your account, the order is considered fulfilled and is non-refundable.",
+                    "Blockchain Network & Gas Fees: Network transaction fees paid to miners or validators to send funds to Vcartone or to issue a refund are non-refundable and outside our control.",
+                    "FX Slippage & Wrong-Network Transfers: Losses resulting from cryptocurrency exchange-rate fluctuations between quote and settlement, or funds sent to an incorrect address or unsupported blockchain network, are non-refundable.",
+                    "Policy or Fraud Violations: Orders or accounts suspended due to fraudulent activity, abuse, or violation of Vcartone’s Terms of Service are not eligible for refunds.",
                 ],
             },
             {
-                heading: "4. Failed transfers",
+                heading: "4. Cancellation window prior to fulfillment",
                 body: [
-                    "If a transfer fails, the full amount, including any fee, is returned to your Vcartone balance automatically, usually within minutes.",
+                    "You may request cancellation of a pending order at any time before manual fulfillment begins and before your virtual card is issued. Because processing starts once payment is verified, please contact us immediately if you need to cancel.",
                 ],
             },
             {
-                heading: "5. How long refunds take",
+                heading: "5. How to request a refund",
                 body: [
-                    "Refunds to your Vcartone balance are usually instant. Refunds to an external card or bank can take 3 to 10 business days.",
+                    "To request a refund, submit a Support Ticket inside your /account dashboard or email support@vcartone.com with the following details:",
+                    "Your Vcartone Order ID, the cryptocurrency network used, the full blockchain transaction hash (txHash), the refund receiving wallet address on a supported network, and a brief explanation of your request.",
+                ],
+            },
+            {
+                heading: "6. Review & payout timeline",
+                body: [
+                    "Our team reviews refund requests within 5 to 10 business days after receiving complete verification details. Approved refunds are issued in the equivalent cryptocurrency or stablecoin amount based on the verified amount received, minus applicable blockchain network fees.",
+                ],
+            },
+            {
+                heading: "7. Disputes & chargebacks",
+                body: [
+                    "Cryptocurrency transactions are final and cannot be reversed through traditional bank chargebacks. If you encounter any issue with an order, card delivery, or billing amount, please contact our support team first via /account or support@vcartone.com so we can investigate and resolve the issue directly.",
+                ],
+            },
+            {
+                heading: "8. Policy updates",
+                body: [
+                    "We may update this Refund Policy from time to time. Changes apply to orders placed after the effective date shown at the top of this page.",
                 ],
             },
         ],

@@ -2,7 +2,7 @@ import { getAuthenticatedUser, toPublicOrder } from "./_lib/auth"
 import { CATALOG_NETWORKS, CATALOG_PLANS } from "./_lib/catalog"
 import { generateId } from "./_lib/crypto"
 import { getKycLimits, getRolling30DayOrderTotal } from "./_lib/db"
-import { sendEmail } from "./_lib/email"
+import { escapeHtml, renderBrandedEmail, renderSummaryTable, sendEmail } from "./_lib/email"
 import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext, OrderRow } from "./_lib/types"
@@ -136,43 +136,52 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         // Send operator notification + customer receipt (best-effort, non-blocking failure)
         const notifyTo = env.CONTACT_NOTIFY_TO?.trim() || "info@vcartone.com"
-        const safePlan = plan.name.replace(/[<>]/g, "")
-        const safeName = user.name.replace(/[<>]/g, "")
-        const safeNotes = (notes || "").replace(/[<>]/g, "")
-
         await sendEmail(env, {
             to: notifyTo,
             replyTo: user.email,
             subject: `[Vcartone New Order] ${id} — ${plan.name} ($${totalUsd.toFixed(2)})`,
-            html: `<div style="font-family:Inter,Arial,sans-serif;line-height:1.6;">
-                <h3>New Card Order Submitted</h3>
-                <p><strong>Order ID:</strong> ${id}<br/>
-                <strong>Customer:</strong> ${safeName} (${user.email})<br/>
-                <strong>Plan:</strong> ${safePlan}<br/>
-                <strong>Amount:</strong> $${totalUsd.toFixed(2)} USD<br/>
-                <strong>Network:</strong> ${network.label}<br/>
-                <strong>Status:</strong> ${status}<br/>
-                <strong>TX Hash:</strong> ${txHash || "Not provided yet"}<br/>
-                <strong>Notes:</strong> ${safeNotes || "—"}</p>
-            </div>`,
-            text: `New order ${id}\nCustomer: ${user.name} (${user.email})\nPlan: ${plan.name}\nAmount: $${totalUsd.toFixed(2)} USD\nNetwork: ${network.label}\nStatus: ${status}\nTX Hash: ${txHash || "None"}\nNotes: ${notes || "-"}`,
+            html: renderBrandedEmail({
+                preheader: `New card order ${id} — $${totalUsd.toFixed(2)} USD`,
+                badge: "Operator Alert",
+                title: "New card order submitted",
+                bodyHtml: `
+                    ${renderSummaryTable([
+                        { label: "Order ID", value: id, monospace: true },
+                        { label: "Customer", value: `${user.name} (${user.email})` },
+                        { label: "Plan", value: plan.name },
+                        { label: "Amount", value: `$${totalUsd.toFixed(2)} USD` },
+                        { label: "Network", value: network.label },
+                        { label: "Status", value: status },
+                        { label: "TX Hash", value: txHash || "Not provided yet", monospace: Boolean(txHash) },
+                        { label: "Notes", value: notes || "—" },
+                    ])}
+                `,
+            }),
+            text: `New order ${id}\nCustomer: ${user.name} (${user.email})\nPlan: ${plan.name}\nAmount: $${totalUsd.toFixed(2)} USD\nNetwork: ${network.label}\nStatus: ${status}\nTX Hash: ${txHash || "None"}\nNotes: ${notes || "-"}\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
         })
 
         if (user.email_orders_opt_in !== 0) {
             await sendEmail(env, {
                 to: user.email,
                 subject: `Order received — ${plan.name} (${id})`,
-                html: `<div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;background:#0A0C12;color:#FFFFFF;border-radius:16px;">
-                    <h2 style="margin:0 0 12px 0;font-size:20px;">Order received</h2>
-                    <p style="color:#CBD5E1;font-size:14px;line-height:1.6;">Hi ${safeName}, we’ve recorded your order <strong>${id}</strong> for <strong>${safePlan}</strong>.</p>
-                    <p style="color:#CBD5E1;font-size:14px;line-height:1.6;">
-                      <strong>Total:</strong> $${totalUsd.toFixed(2)} USD<br/>
-                      <strong>Network:</strong> ${network.label}<br/>
-                      <strong>Status:</strong> ${status}
-                    </p>
-                    <p style="color:#939BAC;font-size:12.5px;line-height:1.5;">You can track your order status anytime inside your Vcartone Account dashboard.</p>
-                </div>`,
-                text: `Hi ${user.name}, we received your order ${id} for ${plan.name} ($${totalUsd.toFixed(2)} USD via ${network.label}). Status: ${status}. Track it in your Vcartone account dashboard.`,
+                html: renderBrandedEmail({
+                    preheader: `Order ${id} received for ${plan.name}`,
+                    badge: "Order Receipt",
+                    title: "Order received",
+                    bodyHtml: `
+                        <p style="margin:0 0 12px 0;color:#334155;font-size:14.5px;line-height:1.6;">Hi ${escapeHtml(user.name)}, we&rsquo;ve recorded your virtual card order and our team will verify your payment shortly.</p>
+                        ${renderSummaryTable([
+                            { label: "Order ID", value: id, monospace: true },
+                            { label: "Plan", value: plan.name },
+                            { label: "Total", value: `$${totalUsd.toFixed(2)} USD` },
+                            { label: "Network", value: network.label },
+                            { label: "TX Hash", value: txHash || "Not provided yet", monospace: Boolean(txHash) },
+                            { label: "Status", value: status },
+                        ])}
+                        <p style="margin:12px 0 0 0;color:#64748B;font-size:13px;line-height:1.5;">You can track your order status anytime inside your <a href="https://vcartone.com/account" style="color:#254EDB;text-decoration:none;font-weight:600;">Vcartone Account dashboard</a>.</p>
+                    `,
+                }),
+                text: `Hi ${user.name}, we received your order ${id} for ${plan.name} ($${totalUsd.toFixed(2)} USD via ${network.label}). Status: ${status}. Track it at https://vcartone.com/account.\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
             })
         }
 
