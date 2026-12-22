@@ -23,16 +23,16 @@ export function escapeHtml(value: string): string {
 export function renderSummaryTable(rows: EmailSummaryRow[]): string {
     const bodyRows = rows
         .map((row, idx) => {
-            const borderTop = idx === 0 ? "" : "border-top:1px solid #E2E8F0;"
-            const fontStyle = row.monospace
+            const borderBottom = idx === rows.length - 1 ? "" : "border-bottom:1px solid #F1F5F9;"
+            const valueStyle = row.monospace
                 ? "font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;word-break:break-all;"
-                : "font-family:Inter,Arial,Helvetica,sans-serif;font-size:13.5px;"
+                : "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;font-size:13.5px;"
             return `
             <tr>
-                <td style="padding:10px 14px;${borderTop}font-family:Inter,Arial,Helvetica,sans-serif;font-size:12.5px;font-weight:600;color:#64748B;width:36%;vertical-align:top;">
+                <td style="padding:11px 0;${borderBottom}font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;font-size:13px;font-weight:500;color:#64748B;width:38%;vertical-align:top;">
                     ${escapeHtml(row.label)}
                 </td>
-                <td style="padding:10px 14px;${borderTop}${fontStyle}color:#0F172A;font-weight:500;vertical-align:top;">
+                <td align="right" style="padding:11px 0;${borderBottom}${valueStyle}color:#0F172A;font-weight:600;vertical-align:top;">
                     ${escapeHtml(row.value)}
                 </td>
             </tr>`
@@ -40,7 +40,7 @@ export function renderSummaryTable(rows: EmailSummaryRow[]): string {
         .join("")
 
     return `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;margin:16px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid #F1F5F9;border-bottom:1px solid #F1F5F9;margin:20px 0;">
         <tbody>
             ${bodyRows}
         </tbody>
@@ -49,12 +49,25 @@ export function renderSummaryTable(rows: EmailSummaryRow[]): string {
 
 export function renderCodeBox(code: string): string {
     return `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:20px 0;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;margin:24px 0;">
         <tr>
-            <td align="center" style="background:#0A0C12;border:1px solid #1E293B;border-radius:12px;padding:20px 16px;">
-                <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:32px;font-weight:800;letter-spacing:8px;color:#D2FF3A;display:inline-block;">
+            <td align="center" style="background-color:#F0F6FF;border:1px solid #BFDBFE;border-radius:12px;padding:20px 16px;">
+                <span style="font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:32px;font-weight:700;letter-spacing:8px;color:#0F172A;font-variant-numeric:tabular-nums;display:inline-block;padding-left:8px;">
                     ${escapeHtml(code)}
                 </span>
+            </td>
+        </tr>
+    </table>`
+}
+
+export function renderPrimaryButton(label: string, href: string): string {
+    return `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin:22px 0 8px 0;">
+        <tr>
+            <td align="center" bgcolor="#1E6BF1" style="background-color:#1E6BF1;border-radius:10px;">
+                <a href="${escapeHtml(href)}" target="_blank" style="display:inline-block;padding:12px 22px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;font-size:14px;font-weight:600;color:#FFFFFF;text-decoration:none;border-radius:10px;">
+                    ${escapeHtml(label)}
+                </a>
             </td>
         </tr>
     </table>`
@@ -67,8 +80,8 @@ export function renderBrandedEmail(options: {
     badge?: string
 }): string {
     const preheader = options.preheader ? escapeHtml(options.preheader) : escapeHtml(options.title)
-    const badgeHtml = options.badge
-        ? `<div style="display:inline-block;margin-bottom:10px;padding:4px 10px;border-radius:999px;background:#EEF2FF;color:#254EDB;font-family:Inter,Arial,Helvetica,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;">${escapeHtml(options.badge)}</div>`
+    const microLabel = options.badge
+        ? `<div style="margin:0 0 8px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#1E6BF1;">${escapeHtml(options.badge)}</div>`
         : ""
 
     return `<!DOCTYPE html>
@@ -76,40 +89,43 @@ export function renderBrandedEmail(options: {
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
+<meta name="color-scheme" content="light" />
+<meta name="supported-color-schemes" content="light" />
 <title>${escapeHtml(options.title)}</title>
 </head>
-<body style="margin:0;padding:0;background-color:#F1F5F9;font-family:Inter,Arial,Helvetica,sans-serif;-webkit-font-smoothing:antialiased;">
+<body style="margin:0;padding:0;background-color:#F6F8FC;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;-webkit-font-smoothing:antialiased;color:#0F172A;">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${preheader}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;background-color:#F1F5F9;padding:28px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#F6F8FC" style="width:100%;background-color:#F6F8FC;padding:32px 16px;">
     <tr>
         <td align="center">
-            <table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:560px;border-collapse:collapse;background-color:#FFFFFF;border:1px solid #E2E8F0;border-radius:16px;overflow:hidden;">
+            <table role="presentation" width="520" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:520px;border-collapse:separate;border-spacing:0;">
                 <tr>
-                    <td style="background-color:#0A0C12;padding:22px 28px;">
-                        <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+                    <td bgcolor="#FFFFFF" style="background-color:#FFFFFF;border:1px solid #E2E8F0;border-top:3px solid #1E6BF1;border-radius:16px;padding:32px 32px 28px 32px;">
+                        <!-- Clean Light Header -->
+                        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;margin-bottom:28px;">
                             <tr>
-                                <td style="vertical-align:middle;padding-right:12px;">
-                                    <img src="https://vcartone.com/vcartone-logo.jpg" alt="Vcartone" width="44" height="44" style="display:block;width:44px;height:44px;border-radius:10px;border:0;outline:none;text-decoration:none;" />
+                                <td width="46" style="vertical-align:middle;padding-right:10px;">
+                                    <img src="https://vcartone.com/vcartone-logo.jpg" alt="Vcartone" width="36" height="36" style="display:block;width:36px;height:36px;border-radius:10px;border:1px solid #E2E8F0;outline:none;text-decoration:none;" />
                                 </td>
                                 <td style="vertical-align:middle;">
-                                    <span style="font-family:Inter,Arial,Helvetica,sans-serif;font-size:21px;font-weight:700;letter-spacing:-0.02em;color:#FFFFFF;">Vcartone</span>
+                                    <span style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;font-size:18px;font-weight:700;letter-spacing:-0.02em;color:#0F172A;">Vcartone</span>
                                 </td>
                             </tr>
                         </table>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="padding:28px 28px 24px 28px;color:#334155;font-family:Inter,Arial,Helvetica,sans-serif;font-size:14.5px;line-height:1.6;">
-                        ${badgeHtml}
-                        <h1 style="margin:0 0 14px 0;font-family:Inter,Arial,Helvetica,sans-serif;font-size:22px;font-weight:700;line-height:1.3;color:#0F172A;letter-spacing:-0.02em;">
+
+                        <!-- Content -->
+                        ${microLabel}
+                        <h1 style="margin:0 0 14px 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;font-size:24px;font-weight:700;line-height:1.25;letter-spacing:-0.025em;color:#0F172A;">
                             ${escapeHtml(options.title)}
                         </h1>
-                        ${options.bodyHtml}
+                        <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;font-size:15px;line-height:1.6;color:#475569;">
+                            ${options.bodyHtml}
+                        </div>
                     </td>
                 </tr>
                 <tr>
-                    <td style="background-color:#F8FAFC;border-top:1px solid #E2E8F0;padding:18px 28px;text-align:center;font-family:Inter,Arial,Helvetica,sans-serif;font-size:12px;line-height:1.6;color:#64748B;">
-                        &copy; 2020&ndash;2026 Vcartone &middot; <a href="https://vcartone.com" style="color:#475569;text-decoration:none;">vcartone.com</a> &middot; <a href="mailto:info@vcartone.com" style="color:#475569;text-decoration:none;">info@vcartone.com</a> &middot; <a href="mailto:support@vcartone.com" style="color:#475569;text-decoration:none;">support@vcartone.com</a>
+                    <td align="center" style="padding:20px 12px 4px 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Inter,Arial,sans-serif;font-size:12px;line-height:1.6;color:#94A3B8;">
+                        &copy; 2020&ndash;2026 Vcartone &middot; <a href="https://vcartone.com" style="color:#64748B;text-decoration:none;">vcartone.com</a> &middot; <a href="mailto:info@vcartone.com" style="color:#64748B;text-decoration:none;">info@vcartone.com</a>
                     </td>
                 </tr>
             </table>
@@ -171,7 +187,7 @@ export async function sendVerificationCodeEmail(
     const subject = isReset
         ? "Your Vcartone password reset code"
         : "Verify your Vcartone email address"
-    const heading = isReset ? "Password reset code" : "Verify your email"
+    const heading = isReset ? "Reset your password" : "Verify your email"
     const badge = isReset ? "Account Security" : "Email Verification"
     const bodyText = isReset
         ? "Use the 6-digit code below to reset your Vcartone password. This code expires in 15 minutes."
@@ -183,12 +199,12 @@ export async function sendVerificationCodeEmail(
         badge,
         title: heading,
         bodyHtml: `
-            <p style="margin:0 0 12px 0;color:#334155;font-size:14.5px;line-height:1.6;">Hi ${safeName},</p>
-            <p style="margin:0 0 6px 0;color:#334155;font-size:14.5px;line-height:1.6;">${escapeHtml(bodyText)}</p>
+            <p style="margin:0 0 12px 0;color:#475569;font-size:15px;line-height:1.6;">Hi ${safeName},</p>
+            <p style="margin:0 0 4px 0;color:#475569;font-size:15px;line-height:1.6;">${escapeHtml(bodyText)}</p>
             ${renderCodeBox(code)}
-            <p style="margin:12px 0 0 0;color:#64748B;font-size:12.5px;line-height:1.5;">If you didn't request this code, you can safely ignore this email.</p>
+            <p style="margin:4px 0 0 0;color:#64748B;font-size:13px;line-height:1.55;">If you didn&rsquo;t request this code, you can safely ignore this email.</p>
         `,
     })
-    const text = `${heading}\n\nHi ${name || "there"},\n\n${bodyText}\n\nCode: ${code}\n\nIf you didn't request this, you can safely ignore this email.\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`
+    const text = `${heading}\n\nHi ${name || "there"},\n\n${bodyText}\n\nCode: ${code}\n\nIf you didn't request this code, you can safely ignore this email.\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com`
     return sendEmail(env, { to, subject, html, text })
 }

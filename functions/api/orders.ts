@@ -2,7 +2,7 @@ import { getAuthenticatedUser, toPublicOrder } from "./_lib/auth"
 import { CATALOG_NETWORKS, CATALOG_PLANS } from "./_lib/catalog"
 import { generateId } from "./_lib/crypto"
 import { getKycLimits, getRolling30DayOrderTotal } from "./_lib/db"
-import { escapeHtml, renderBrandedEmail, renderSummaryTable, sendEmail } from "./_lib/email"
+import { escapeHtml, renderBrandedEmail, renderPrimaryButton, renderSummaryTable, sendEmail } from "./_lib/email"
 import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext, OrderRow } from "./_lib/types"
@@ -178,7 +178,8 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                             { label: "TX Hash", value: txHash || "Not provided yet", monospace: Boolean(txHash) },
                             { label: "Status", value: status },
                         ])}
-                        <p style="margin:12px 0 0 0;color:#64748B;font-size:13px;line-height:1.5;">You can track your order status anytime inside your <a href="https://vcartone.com/account" style="color:#254EDB;text-decoration:none;font-weight:600;">Vcartone Account dashboard</a>.</p>
+                        <p style="margin:6px 0 0 0;color:#64748B;font-size:13.5px;line-height:1.55;">You can track your order status anytime inside your Vcartone Account dashboard.</p>
+                        ${renderPrimaryButton("View Order in Dashboard", "https://vcartone.com/account?tab=orders")}
                     `,
                 }),
                 text: `Hi ${user.name}, we received your order ${id} for ${plan.name} ($${totalUsd.toFixed(2)} USD via ${network.label}). Status: ${status}. Track it at https://vcartone.com/account.\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,

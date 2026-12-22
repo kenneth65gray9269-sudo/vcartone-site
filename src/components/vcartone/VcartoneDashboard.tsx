@@ -1,5 +1,5 @@
-import { type CSSProperties, type FormEvent, useEffect, useState } from "react"
-import { useNavigate, useSearchParams } from "react-router-dom"
+import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useState } from "react"
+import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import {
     apiRequest,
     emitAuthUpdated,
@@ -13,51 +13,149 @@ import {
 } from "./vcartoneStore"
 import VirtualCardArt, { type VirtualCardTheme } from "./VirtualCardArt"
 
-type TabKey = "overview" | "transactions" | "orders" | "cards" | "kyc" | "tickets" | "security"
+type TabKey = "overview" | "cards" | "transactions" | "orders" | "kyc" | "tickets" | "security"
 
-const TABS: Array<{ key: TabKey; label: string }> = [
-    { key: "overview", label: "Overview" },
-    { key: "transactions", label: "Transactions" },
-    { key: "orders", label: "My Orders" },
-    { key: "cards", label: "My Cards" },
-    { key: "kyc", label: "KYC & Limits" },
-    { key: "tickets", label: "Support Tickets" },
-    { key: "security", label: "Security & Settings" },
+interface NavItem {
+    key: TabKey
+    label: string
+    subtitle: string
+    icon: ReactNode
+}
+
+const C = {
+    bg: "#F6F8FC",
+    surface: "#FFFFFF",
+    surfaceMuted: "#F8FAFC",
+    border: "#E2E8F0",
+    borderSoft: "#F1F5F9",
+    primary: "#1E6BF1",
+    primaryHover: "#1858CC",
+    primarySoft: "#EEF4FF",
+    primaryBorder: "#BFDBFE",
+    ink: "#0F172A",
+    text: "#334155",
+    muted: "#64748B",
+    subtle: "#94A3B8",
+    successBg: "#ECFDF5",
+    successText: "#047857",
+    successBorder: "#A7F3D0",
+    warnBg: "#FFFBEB",
+    warnText: "#B45309",
+    warnBorder: "#FDE68A",
+    dangerBg: "#FEF2F2",
+    dangerText: "#B91C1C",
+    dangerBorder: "#FECACA",
+    infoBg: "#EFF6FF",
+    infoText: "#1D4ED8",
+    infoBorder: "#BFDBFE",
+    font: '"Satoshi", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+}
+
+function Icon({ children, size = 18 }: { children: ReactNode; size?: number }) {
+    return (
+        <svg
+            width={size}
+            height={size}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            style={{ flexShrink: 0 }}
+        >
+            {children}
+        </svg>
+    )
+}
+
+const NAV_MAIN: NavItem[] = [
+    {
+        key: "overview",
+        label: "Overview",
+        subtitle: "Your account summary, spending limit, and latest activity.",
+        icon: (
+            <Icon>
+                <rect x="3" y="3" width="7" height="7" rx="1.5" />
+                <rect x="14" y="3" width="7" height="7" rx="1.5" />
+                <rect x="3" y="14" width="7" height="7" rx="1.5" />
+                <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            </Icon>
+        ),
+    },
+    {
+        key: "cards",
+        label: "My Cards",
+        subtitle: "View issued virtual cards, masked numbers, and spending limits.",
+        icon: (
+            <Icon>
+                <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                <path d="M2 10h20" />
+            </Icon>
+        ),
+    },
+    {
+        key: "transactions",
+        label: "Transactions",
+        subtitle: "Search, filter, and export your account transaction history.",
+        icon: (
+            <Icon>
+                <path d="M7 10h14l-4-4" />
+                <path d="M17 14H3l4 4" />
+            </Icon>
+        ),
+    },
+    {
+        key: "orders",
+        label: "Orders",
+        subtitle: "Track your submitted card orders and payment verification status.",
+        icon: (
+            <Icon>
+                <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
+                <path d="M3 6h18" />
+                <path d="M16 10a4 4 0 0 1-8 0" />
+            </Icon>
+        ),
+    },
 ]
 
-const T = {
-    ink: "#0A0C12",
-    ink2: "#111620",
-    surface: "#151B28",
-    border: "rgba(255, 255, 255, 0.10)",
-    blue: "#3871EB",
-    iceBlue: "#A7C3FF",
-    lime: "#D2FF3A",
-    white: "#FFFFFF",
-    muted: "#939BAC",
-    textDark: "#0C0E14",
-    successBg: "rgba(34, 197, 94, 0.14)",
-    successText: "#86EFAC",
-    warnBg: "rgba(245, 158, 11, 0.14)",
-    warnText: "#FCD34D",
-    dangerBg: "rgba(239, 68, 68, 0.14)",
-    dangerText: "#FCA5A5",
-    font: '"Satoshi", "Inter", -apple-system, BlinkMacSystemFont, sans-serif',
-}
+const NAV_ACCOUNT: NavItem[] = [
+    {
+        key: "kyc",
+        label: "KYC & Limits",
+        subtitle: "Compare account tiers and request manual identity verification.",
+        icon: (
+            <Icon>
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+            </Icon>
+        ),
+    },
+    {
+        key: "tickets",
+        label: "Support",
+        subtitle: "Open a ticket or follow up on an existing order inquiry.",
+        icon: (
+            <Icon>
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+            </Icon>
+        ),
+    },
+    {
+        key: "security",
+        label: "Settings",
+        subtitle: "Manage your profile, password, notifications, and active devices.",
+        icon: (
+            <Icon>
+                <circle cx="12" cy="12" r="3" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+            </Icon>
+        ),
+    },
+]
 
-function badgeColor(status: string): { bg: string; color: string } {
-    const s = status.toLowerCase()
-    if (["fulfilled", "completed", "active", "approved", "resolved"].includes(s)) {
-        return { bg: T.successBg, color: T.successText }
-    }
-    if (["pending", "pending_review", "awaiting_payment", "open", "in_progress"].includes(s)) {
-        return { bg: T.warnBg, color: T.warnText }
-    }
-    if (["cancelled", "failed", "rejected", "suspended", "frozen", "expired"].includes(s)) {
-        return { bg: T.dangerBg, color: T.dangerText }
-    }
-    return { bg: "rgba(97,141,237,0.16)", color: T.iceBlue }
-}
+const ALL_NAV = [...NAV_MAIN, ...NAV_ACCOUNT]
 
 function pickCardTheme(brand: "Visa" | "Mastercard", label: string, index: number): VirtualCardTheme {
     const l = label.toLowerCase()
@@ -69,10 +167,45 @@ function pickCardTheme(brand: "Visa" | "Mastercard", label: string, index: numbe
     return index % 2 === 0 ? "indigo-premium" : "crimson-lite"
 }
 
+function initialsOf(name: string): string {
+    const parts = name.trim().split(/\s+/).filter(Boolean)
+    if (parts.length === 0) return "VC"
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase()
+}
+
+function badgeStyle(status: string): { bg: string; color: string; border: string } {
+    const s = status.toLowerCase()
+    if (["fulfilled", "completed", "active", "approved", "resolved"].includes(s)) {
+        return { bg: C.successBg, color: C.successText, border: C.successBorder }
+    }
+    if (["pending", "pending_review", "awaiting_payment", "open", "in_progress"].includes(s)) {
+        return { bg: C.warnBg, color: C.warnText, border: C.warnBorder }
+    }
+    if (["cancelled", "failed", "rejected", "suspended", "frozen", "expired", "closed"].includes(s)) {
+        return { bg: C.dangerBg, color: C.dangerText, border: C.dangerBorder }
+    }
+    return { bg: C.infoBg, color: C.infoText, border: C.infoBorder }
+}
+
 function Pill({ label, status }: { label: string; status: string }) {
-    const c = badgeColor(status)
+    const c = badgeStyle(status)
     return (
-        <span style={{ display: "inline-block", padding: "4px 10px", borderRadius: 999, background: c.bg, color: c.color, fontSize: 11.5, fontWeight: 700, textTransform: "capitalize", whiteSpace: "nowrap" }}>
+        <span
+            style={{
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "3px 10px",
+                borderRadius: 999,
+                background: c.bg,
+                border: `1px solid ${c.border}`,
+                color: c.color,
+                fontSize: 11.5,
+                fontWeight: 600,
+                textTransform: "capitalize",
+                whiteSpace: "nowrap",
+            }}
+        >
             {label}
         </span>
     )
@@ -106,11 +239,16 @@ function exportTransactionsCsv(rows: VTransaction[]) {
     URL.revokeObjectURL(url)
 }
 
+function truncateHash(hash: string): string {
+    if (hash.length <= 18) return hash
+    return `${hash.slice(0, 10)}…${hash.slice(-6)}`
+}
+
 export default function VcartoneDashboard() {
     const navigate = useNavigate()
     const [searchParams, setSearchParams] = useSearchParams()
     const initialTab = (searchParams.get("tab") as TabKey) || "overview"
-    const [tab, setTab] = useState<TabKey>(TABS.some((t) => t.key === initialTab) ? initialTab : "overview")
+    const [tab, setTab] = useState<TabKey>(ALL_NAV.some((t) => t.key === initialTab) ? initialTab : "overview")
 
     const [loading, setLoading] = useState(true)
     const [data, setData] = useState<VDashboardData | null>(null)
@@ -143,24 +281,69 @@ export default function VcartoneDashboard() {
     const [msg, setMsg] = useState("")
     const [err, setErr] = useState("")
 
+    const card: CSSProperties = {
+        background: C.surface,
+        border: `1px solid ${C.border}`,
+        borderRadius: 16,
+        padding: 24,
+        boxShadow: "0 1px 2px rgba(15, 23, 42, 0.04)",
+    }
+
     const inputStyle: CSSProperties = {
         width: "100%",
         boxSizing: "border-box",
-        background: T.ink,
-        border: `1px solid ${T.border}`,
-        borderRadius: 12,
-        padding: "11px 13px",
-        color: T.white,
+        background: C.surface,
+        border: `1px solid ${C.border}`,
+        borderRadius: 10,
+        padding: "10px 12px",
+        color: C.ink,
         fontSize: 14,
-        fontFamily: T.font,
+        fontFamily: C.font,
         outline: "none",
     }
 
-    const cardBox: CSSProperties = {
-        background: T.ink2,
-        border: `1px solid ${T.border}`,
-        borderRadius: 20,
-        padding: 22,
+    const labelStyle: CSSProperties = {
+        display: "block",
+        fontSize: 12.5,
+        fontWeight: 600,
+        color: C.text,
+        marginBottom: 6,
+    }
+
+    const primaryBtn: CSSProperties = {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+        padding: "10px 18px",
+        borderRadius: 10,
+        border: "none",
+        background: C.primary,
+        color: "#FFFFFF",
+        fontSize: 13.5,
+        fontWeight: 600,
+        fontFamily: C.font,
+        cursor: "pointer",
+        textDecoration: "none",
+        whiteSpace: "nowrap",
+    }
+
+    const secondaryBtn: CSSProperties = {
+        display: "inline-flex",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 7,
+        padding: "9px 15px",
+        borderRadius: 10,
+        border: `1px solid ${C.border}`,
+        background: C.surface,
+        color: C.ink,
+        fontSize: 13,
+        fontWeight: 600,
+        fontFamily: C.font,
+        cursor: "pointer",
+        textDecoration: "none",
+        whiteSpace: "nowrap",
     }
 
     const loadDashboard = async () => {
@@ -230,7 +413,7 @@ export default function VcartoneDashboard() {
         })
         setBusy(false)
         if (!res.ok) return setErr(res.error || "Unable to submit KYC request.")
-        setMsg(res.data.message || "KYC verification request submitted for review.")
+        setMsg(res.data.message || "Verification request submitted for manual review.")
         setKycNote("")
         const [kRes] = await Promise.all([apiRequest<{ requests?: VKycRequest[] }>("/api/kyc"), loadDashboard()])
         if (kRes.ok) setKycRequests(kRes.data.requests || [])
@@ -247,7 +430,7 @@ export default function VcartoneDashboard() {
         })
         setBusy(false)
         if (!res.ok) return setErr(res.error || "Unable to submit support ticket.")
-        setMsg("Support ticket created. Our team will follow up via email.")
+        setMsg("Support ticket created. Our team will reply via email.")
         setTktSubject("")
         setTktOrderId("")
         setTktMessage("")
@@ -271,7 +454,7 @@ export default function VcartoneDashboard() {
         })
         setBusy(false)
         if (!res.ok) return setErr(res.error || "Unable to update profile.")
-        setMsg(res.data.message || "Profile saved.")
+        setMsg(res.data.message || "Profile and preferences saved.")
         emitAuthUpdated()
         await loadDashboard()
     }
@@ -289,7 +472,7 @@ export default function VcartoneDashboard() {
         if (!res.ok) return setErr(res.error || "Unable to change password.")
         setCurPass("")
         setNewPass("")
-        setMsg(res.data.message || "Password updated.")
+        setMsg(res.data.message || "Password updated successfully.")
         const sRes = await apiRequest<{ sessions?: VSessionInfo[] }>("/api/auth/sessions")
         if (sRes.ok) setSessions(sRes.data.sessions || [])
     }
@@ -313,471 +496,958 @@ export default function VcartoneDashboard() {
 
     if (loading || !data) {
         return (
-            <div style={{ ...cardBox, textAlign: "center", padding: "64px 20px", fontFamily: T.font, color: T.muted }}>
-                Loading your Vcartone dashboard...
+            <div style={{ maxWidth: 1120, margin: "0 auto", padding: "64px 24px", fontFamily: C.font, color: C.muted, textAlign: "center" }}>
+                Loading your Vcartone workspace…
             </div>
         )
     }
 
     const { user, kyc } = data
+    const activeMeta = ALL_NAV.find((n) => n.key === tab) || NAV_MAIN[0]
     const pctUsed = kyc.monthlyLimitUsd > 0 ? Math.min(100, Math.round((kyc.usedMonthlyUsd / kyc.monthlyLimitUsd) * 100)) : 0
+    const remainingMonthly = Math.max(0, kyc.monthlyLimitUsd - kyc.usedMonthlyUsd)
+
+    const renderNavButton = (item: NavItem) => {
+        const active = tab === item.key
+        return (
+            <button
+                key={item.key}
+                type="button"
+                onClick={() => selectTab(item.key)}
+                style={{
+                    width: "100%",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 10,
+                    padding: "9px 12px",
+                    borderRadius: 10,
+                    border: "none",
+                    background: active ? C.primarySoft : "transparent",
+                    color: active ? C.primary : C.text,
+                    fontSize: 13.5,
+                    fontWeight: active ? 600 : 500,
+                    fontFamily: C.font,
+                    cursor: "pointer",
+                    textAlign: "left",
+                    transition: "background 0.15s ease, color 0.15s ease",
+                }}
+            >
+                <span style={{ display: "inline-flex", color: active ? C.primary : C.muted }}>{item.icon}</span>
+                <span>{item.label}</span>
+            </button>
+        )
+    }
 
     return (
-        <div style={{ fontFamily: T.font, color: T.white, display: "flex", flexDirection: "column", gap: 20 }}>
-            {/* Top Header */}
-            <div style={{ ...cardBox, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
-                <div>
-                    <div style={{ fontSize: 12.5, color: T.lime, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                        Account Dashboard
-                    </div>
-                    <h1 style={{ margin: "4px 0 4px", fontSize: "clamp(24px, 4vw, 32px)", letterSpacing: "-0.02em" }}>
-                        Welcome, {user.name.split(" ")[0]}
-                    </h1>
-                    <div style={{ fontSize: 13.5, color: T.muted, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "center" }}>
-                        <span>{user.email}</span>
-                        <Pill label={user.emailVerified ? "Email Verified" : "Unverified"} status={user.emailVerified ? "active" : "pending"} />
-                        <Pill label={`KYC Tier ${kyc.tier} (${kyc.status})`} status={kyc.tier >= 1 ? "approved" : kyc.status} />
-                    </div>
-                </div>
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                    <a href="/pricing" style={{ textDecoration: "none", padding: "10px 18px", borderRadius: 999, background: T.lime, color: T.textDark, fontSize: 13.5, fontWeight: 700 }}>
-                        + Order Card
-                    </a>
-                    <button type="button" onClick={() => void handleLogout()} style={{ padding: "10px 16px", borderRadius: 999, background: T.surface, border: `1px solid ${T.border}`, color: T.white, fontSize: 13.5, fontWeight: 600, cursor: "pointer", fontFamily: T.font }}>
-                        Sign Out
-                    </button>
-                </div>
-            </div>
-
-            {/* Tab Bar */}
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-                {TABS.map((t) => {
-                    const active = tab === t.key
-                    return (
-                        <button
-                            key={t.key}
-                            type="button"
-                            onClick={() => selectTab(t.key)}
+        <div className="vc-dash-shell" style={{ fontFamily: C.font, color: C.ink }}>
+            {/* DESKTOP SIDEBAR */}
+            <aside className="vc-dash-sidebar" aria-label="Account navigation">
+                <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+                    {/* Compact User Identity Card */}
+                    <div
+                        style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 11,
+                            padding: 12,
+                            borderRadius: 12,
+                            background: C.surfaceMuted,
+                            border: `1px solid ${C.borderSoft}`,
+                        }}
+                    >
+                        <div
                             style={{
-                                padding: "9px 16px",
-                                borderRadius: 999,
-                                fontSize: 13.5,
+                                width: 38,
+                                height: 38,
+                                borderRadius: 10,
+                                background: C.primary,
+                                color: "#FFFFFF",
+                                fontSize: 13,
                                 fontWeight: 700,
-                                cursor: "pointer",
-                                fontFamily: T.font,
-                                border: active ? `1px solid ${T.blue}` : `1px solid ${T.border}`,
-                                background: active ? T.blue : T.ink2,
-                                color: active ? T.white : T.muted,
+                                display: "flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                flexShrink: 0,
                             }}
                         >
-                            {t.label}
+                            {initialsOf(user.name)}
+                        </div>
+                        <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                {user.name}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: C.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                {user.email}
+                            </div>
+                            <div style={{ marginTop: 4 }}>
+                                <span
+                                    style={{
+                                        display: "inline-block",
+                                        padding: "1px 7px",
+                                        borderRadius: 999,
+                                        background: kyc.tier >= 1 ? C.successBg : C.primarySoft,
+                                        color: kyc.tier >= 1 ? C.successText : C.primary,
+                                        fontSize: 10,
+                                        fontWeight: 700,
+                                    }}
+                                >
+                                    Tier {kyc.tier} {kyc.tier >= 1 ? "Verified" : "Basic"}
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Nav Group: Main */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: C.subtle, textTransform: "uppercase", letterSpacing: "0.08em", padding: "0 12px 6px" }}>
+                            Main
+                        </div>
+                        {NAV_MAIN.map(renderNavButton)}
+                    </div>
+
+                    {/* Nav Group: Account */}
+                    <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+                        <div style={{ fontSize: 10.5, fontWeight: 700, color: C.subtle, textTransform: "uppercase", letterSpacing: "0.08em", padding: "0 12px 6px" }}>
+                            Account
+                        </div>
+                        {NAV_ACCOUNT.map(renderNavButton)}
+                    </div>
+                </div>
+
+                {/* Pinned Bottom Actions */}
+                <div style={{ borderTop: `1px solid ${C.borderSoft}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 4 }}>
+                    <Link
+                        to="/"
+                        style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 10,
+                            padding: "8px 12px",
+                            borderRadius: 10,
+                            fontSize: 13,
+                            fontWeight: 500,
+                            color: C.muted,
+                            textDecoration: "none",
+                        }}
+                    >
+                        <Icon size={16}>
+                            <path d="M15 18l-6-6 6-6" />
+                        </Icon>
+                        Back to Website
+                    </Link>
+                    <button
+                        type="button"
+                        onClick={() => void handleLogout()}
+                        style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 10,
+                            padding: "8px 12px",
+                            borderRadius: 10,
+                            border: "none",
+                            background: "transparent",
+                            fontSize: 13,
+                            fontWeight: 500,
+                            color: C.dangerText,
+                            fontFamily: C.font,
+                            cursor: "pointer",
+                            textAlign: "left",
+                        }}
+                    >
+                        <Icon size={16}>
+                            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                            <polyline points="16 17 21 12 16 7" />
+                            <line x1="21" y1="12" x2="9" y2="12" />
+                        </Icon>
+                        Sign out
+                    </button>
+                </div>
+            </aside>
+
+            {/* MAIN WORKSPACE */}
+            <div className="vc-dash-main">
+                {/* Mobile compact greeting + scrollable tab strip */}
+                <div className="vc-dash-mobile-bar">
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
+                            <div
+                                style={{
+                                    width: 34,
+                                    height: 34,
+                                    borderRadius: 9,
+                                    background: C.primary,
+                                    color: "#FFFFFF",
+                                    fontSize: 12,
+                                    fontWeight: 700,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    flexShrink: 0,
+                                }}
+                            >
+                                {initialsOf(user.name)}
+                            </div>
+                            <div style={{ minWidth: 0 }}>
+                                <div style={{ fontSize: 14, fontWeight: 700, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                                    {user.name}
+                                </div>
+                                <div style={{ fontSize: 11.5, color: C.muted }}>Tier {kyc.tier} {kyc.tier >= 1 ? "Verified" : "Basic"}</div>
+                            </div>
+                        </div>
+                        <button type="button" onClick={() => void handleLogout()} style={{ ...secondaryBtn, padding: "6px 12px", fontSize: 12 }}>
+                            Sign out
                         </button>
-                    )
-                })}
-            </div>
-
-            {err && (
-                <div style={{ padding: "12px 16px", borderRadius: 12, background: T.dangerBg, border: "1px solid rgba(239,68,68,0.35)", color: T.dangerText, fontSize: 14 }}>
-                    {err}
-                </div>
-            )}
-            {msg && (
-                <div style={{ padding: "12px 16px", borderRadius: 12, background: T.successBg, border: "1px solid rgba(34,197,94,0.35)", color: T.successText, fontSize: 14 }}>
-                    {msg}
-                </div>
-            )}
-
-            {/* OVERVIEW */}
-            {tab === "overview" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 14 }}>
-                        <div style={cardBox}><div style={{ fontSize: 12.5, color: T.muted }}>Total Orders</div><div style={{ fontSize: 30, fontWeight: 700, marginTop: 4 }}>{data.ordersCount}</div></div>
-                        <div style={cardBox}><div style={{ fontSize: 12.5, color: T.muted }}>Active Cards</div><div style={{ fontSize: 30, fontWeight: 700, marginTop: 4 }}>{data.cards.length}</div></div>
-                        <div style={cardBox}><div style={{ fontSize: 12.5, color: T.muted }}>Open Tickets</div><div style={{ fontSize: 30, fontWeight: 700, marginTop: 4 }}>{data.openTicketsCount}</div></div>
-                        <div style={cardBox}><div style={{ fontSize: 12.5, color: T.muted }}>Active Sessions</div><div style={{ fontSize: 30, fontWeight: 700, marginTop: 4 }}>{data.activeSessionsCount}</div></div>
                     </div>
-
-                    {/* Monthly Limit Progress Bar */}
-                    <div style={cardBox}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
-                            <div>
-                                <div style={{ fontWeight: 700, fontSize: 16 }}>Rolling 30-Day Order Limit (KYC Tier {kyc.tier})</div>
-                                <div style={{ fontSize: 13, color: T.muted }}>Max ${kyc.perOrderLimitUsd.toLocaleString()} per order · ${kyc.monthlyLimitUsd.toLocaleString()} / 30 days</div>
-                            </div>
-                            <div style={{ fontSize: 15, fontWeight: 700, color: T.lime }}>
-                                ${kyc.usedMonthlyUsd.toFixed(2)} / ${kyc.monthlyLimitUsd.toLocaleString()}
-                            </div>
-                        </div>
-                        <div style={{ height: 10, borderRadius: 999, background: T.ink, overflow: "hidden", border: `1px solid ${T.border}` }}>
-                            <div style={{ height: "100%", width: `${pctUsed}%`, background: pctUsed >= 90 ? "#EF4444" : T.lime, borderRadius: 999, transition: "width 0.3s ease" }} />
-                        </div>
-                        {kyc.tier === 0 && (
-                            <div style={{ marginTop: 12, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-                                <span style={{ fontSize: 13, color: T.muted }}>Upgrade to Tier 1 ($2,500/order · $10,000/30d) with manual KYC review.</span>
-                                <button type="button" onClick={() => selectTab("kyc")} style={{ padding: "7px 14px", borderRadius: 999, background: T.surface, border: `1px solid ${T.border}`, color: T.iceBlue, fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>
-                                    Verify Identity →
+                    <div className="vc-dash-mobile-tabs" role="tablist" aria-label="Account sections">
+                        {ALL_NAV.map((item) => {
+                            const active = tab === item.key
+                            return (
+                                <button
+                                    key={item.key}
+                                    type="button"
+                                    role="tab"
+                                    aria-selected={active}
+                                    onClick={() => selectTab(item.key)}
+                                    style={{
+                                        display: "inline-flex",
+                                        alignItems: "center",
+                                        gap: 6,
+                                        padding: "8px 13px",
+                                        borderRadius: 999,
+                                        border: `1px solid ${active ? C.primaryBorder : C.border}`,
+                                        background: active ? C.primarySoft : C.surface,
+                                        color: active ? C.primary : C.text,
+                                        fontSize: 12.5,
+                                        fontWeight: 600,
+                                        fontFamily: C.font,
+                                        whiteSpace: "nowrap",
+                                        cursor: "pointer",
+                                    }}
+                                >
+                                    {item.icon}
+                                    {item.label}
                                 </button>
-                            </div>
-                        )}
+                            )
+                        })}
+                    </div>
+                </div>
+
+                <div className="vc-dash-content">
+                    {/* Workspace Top Bar */}
+                    <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: 14, marginBottom: 24 }}>
+                        <div>
+                            <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-0.025em", color: C.ink }}>
+                                {activeMeta.label}
+                            </h1>
+                            <p style={{ margin: "4px 0 0", fontSize: 14, color: C.muted }}>
+                                {activeMeta.subtitle}
+                            </p>
+                        </div>
+                        <Link to="/pricing" style={primaryBtn}>
+                            <Icon size={15}>
+                                <line x1="12" y1="5" x2="12" y2="19" />
+                                <line x1="5" y1="12" x2="19" y2="12" />
+                            </Icon>
+                            Order New Card
+                        </Link>
                     </div>
 
-                    {/* Card Preview Strip in Overview */}
-                    <div style={{ ...cardBox, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, alignItems: "center" }}>
-                        <div style={{ maxWidth: 360, width: "100%" }}>
-                            {data.cards.length > 0 ? (
-                                <VirtualCardArt
-                                    brand={data.cards[0].brand}
-                                    theme={pickCardTheme(data.cards[0].brand, data.cards[0].label, 0)}
-                                    label={data.cards[0].label}
-                                    last4={data.cards[0].last4}
-                                    expMonth={data.cards[0].expMonth}
-                                    expYear={data.cards[0].expYear}
-                                    holderLabel={user.name}
-                                    status={data.cards[0].status.toUpperCase()}
-                                    tierBadge="VIRTUAL"
-                                    balanceLabel={`$${data.cards[0].spendingLimitUsd.toLocaleString()} limit`}
-                                    compact
-                                />
-                            ) : (
-                                <VirtualCardArt
-                                    brand="Visa"
-                                    theme={kyc.tier >= 1 ? "indigo-premium" : "crimson-lite"}
-                                    label={kyc.tier >= 1 ? "Premium Preview" : "Lite Preview"}
-                                    last4="0000"
-                                    holderLabel="ILLUSTRATIVE PREVIEW"
-                                    status={kyc.tier >= 1 ? "KYC REQUIRED" : "NO KYC"}
-                                    tierBadge="VIRTUAL"
-                                    faded
-                                    compact
-                                />
-                            )}
+                    {/* Global Feedback Banners */}
+                    {err && (
+                        <div style={{ marginBottom: 18, padding: "12px 16px", borderRadius: 12, background: C.dangerBg, border: `1px solid ${C.dangerBorder}`, color: C.dangerText, fontSize: 13.5, fontWeight: 500 }}>
+                            {err}
                         </div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: T.lime, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                                {data.cards.length > 0 ? "Primary Virtual Card" : "Ready for Your First Card"}
+                    )}
+                    {msg && (
+                        <div style={{ marginBottom: 18, padding: "12px 16px", borderRadius: 12, background: C.successBg, border: `1px solid ${C.successBorder}`, color: C.successText, fontSize: 13.5, fontWeight: 500 }}>
+                            {msg}
+                        </div>
+                    )}
+
+                    {/* === OVERVIEW === */}
+                    {tab === "overview" && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                            {/* Row 1: 3-col KPI cards */}
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
+                                <div style={{ ...card, padding: "20px 24px" }}>
+                                    <div style={{ fontSize: 12.5, fontWeight: 500, color: C.muted }}>Remaining 30d Limit</div>
+                                    <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, marginTop: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
+                                        ${remainingMonthly.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </div>
+                                    <div style={{ fontSize: 12, color: C.subtle, marginTop: 4 }}>of ${kyc.monthlyLimitUsd.toLocaleString()} rolling cap</div>
+                                </div>
+                                <div style={{ ...card, padding: "20px 24px" }}>
+                                    <div style={{ fontSize: 12.5, fontWeight: 500, color: C.muted }}>Active Cards</div>
+                                    <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, marginTop: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
+                                        {data.cards.length}
+                                    </div>
+                                    <div style={{ fontSize: 12, color: C.subtle, marginTop: 4 }}>
+                                        {data.cards.length === 0 ? "Ready to order your first" : "Virtual cards issued"}
+                                    </div>
+                                </div>
+                                <div style={{ ...card, padding: "20px 24px" }}>
+                                    <div style={{ fontSize: 12.5, fontWeight: 500, color: C.muted }}>Total Orders</div>
+                                    <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, marginTop: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
+                                        {data.ordersCount}
+                                    </div>
+                                    <div style={{ fontSize: 12, color: C.subtle, marginTop: 4 }}>
+                                        {data.openTicketsCount} open support {data.openTicketsCount === 1 ? "ticket" : "tickets"}
+                                    </div>
+                                </div>
                             </div>
-                            <h2 style={{ margin: 0, fontSize: 20 }}>
-                                {data.cards.length > 0 ? data.cards[0].label : "No active card issued yet"}
-                            </h2>
-                            <p style={{ margin: 0, fontSize: 13.5, color: T.muted, lineHeight: 1.55 }}>
-                                {data.cards.length > 0
-                                    ? `Masked ${data.cards[0].brand} ending in ${data.cards[0].last4} with a $${data.cards[0].spendingLimitUsd.toLocaleString()} spending limit.`
-                                    : "Choose a Visa or Mastercard virtual card design on the Pricing page. After we verify your crypto payment, your issued card summary will appear here."}
-                            </p>
-                            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
-                                {data.cards.length > 0 ? (
-                                    <button type="button" onClick={() => selectTab("cards")} style={{ padding: "9px 16px", borderRadius: 999, border: "none", background: T.blue, color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: T.font }}>
-                                        Manage My Cards →
+
+                            {/* Row 2: Asymmetric 2-column grid */}
+                            <div className="vc-dash-asym">
+                                <div style={{ ...card, display: "flex", flexDirection: "column", gap: 18 }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                                        <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: C.ink }}>
+                                            {data.cards.length > 0 ? "Primary Card" : "Card Preview"}
+                                        </h2>
+                                        <button type="button" onClick={() => selectTab("cards")} style={{ background: "none", border: "none", color: C.primary, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: C.font }}>
+                                            Manage →
+                                        </button>
+                                    </div>
+                                    <div style={{ maxWidth: 380, width: "100%" }}>
+                                        {data.cards.length > 0 ? (
+                                            <VirtualCardArt
+                                                brand={data.cards[0].brand}
+                                                theme={pickCardTheme(data.cards[0].brand, data.cards[0].label, 0)}
+                                                label={data.cards[0].label}
+                                                last4={data.cards[0].last4}
+                                                expMonth={data.cards[0].expMonth}
+                                                expYear={data.cards[0].expYear}
+                                                holderLabel={user.name}
+                                                status={data.cards[0].status.toUpperCase()}
+                                                tierBadge="VIRTUAL"
+                                                balanceLabel={`$${data.cards[0].spendingLimitUsd.toLocaleString()}`}
+                                                compact
+                                            />
+                                        ) : (
+                                            <VirtualCardArt
+                                                brand="Visa"
+                                                theme={kyc.tier >= 1 ? "indigo-premium" : "crimson-lite"}
+                                                label={kyc.tier >= 1 ? "Premium Preview" : "Lite Preview"}
+                                                last4="0000"
+                                                holderLabel="ILLUSTRATIVE PREVIEW"
+                                                status={kyc.tier >= 1 ? "KYC REQUIRED" : "NO KYC"}
+                                                tierBadge="VIRTUAL"
+                                                faded
+                                                compact
+                                            />
+                                        )}
+                                    </div>
+                                    {/* 3 clean icon quick-actions */}
+                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
+                                        <Link
+                                            to="/pricing"
+                                            style={{
+                                                display: "flex",
+                                                flexDirection: "column",
+                                                alignItems: "center",
+                                                gap: 6,
+                                                padding: "12px 8px",
+                                                borderRadius: 12,
+                                                background: C.surfaceMuted,
+                                                border: `1px solid ${C.borderSoft}`,
+                                                color: C.ink,
+                                                textDecoration: "none",
+                                                fontSize: 12,
+                                                fontWeight: 600,
+                                            }}
+                                        >
+                                            <span style={{ color: C.primary }}>
+                                                <Icon size={17}>
+                                                    <rect x="2" y="5" width="20" height="14" rx="2.5" />
+                                                    <path d="M2 10h20" />
+                                                </Icon>
+                                            </span>
+                                            Order Card
+                                        </Link>
+                                        <button
+                                            type="button"
+                                            onClick={() => selectTab("kyc")}
+                                            style={{
+                                                display: "flex",
+                                                flexDirection: "column",
+                                                alignItems: "center",
+                                                gap: 6,
+                                                padding: "12px 8px",
+                                                borderRadius: 12,
+                                                background: C.surfaceMuted,
+                                                border: `1px solid ${C.borderSoft}`,
+                                                color: C.ink,
+                                                fontFamily: C.font,
+                                                fontSize: 12,
+                                                fontWeight: 600,
+                                                cursor: "pointer",
+                                            }}
+                                        >
+                                            <span style={{ color: C.primary }}>
+                                                <Icon size={17}>
+                                                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                                                </Icon>
+                                            </span>
+                                            Verify KYC
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => selectTab("tickets")}
+                                            style={{
+                                                display: "flex",
+                                                flexDirection: "column",
+                                                alignItems: "center",
+                                                gap: 6,
+                                                padding: "12px 8px",
+                                                borderRadius: 12,
+                                                background: C.surfaceMuted,
+                                                border: `1px solid ${C.borderSoft}`,
+                                                color: C.ink,
+                                                fontFamily: C.font,
+                                                fontSize: 12,
+                                                fontWeight: 600,
+                                                cursor: "pointer",
+                                            }}
+                                        >
+                                            <span style={{ color: C.primary }}>
+                                                <Icon size={17}>
+                                                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                                                </Icon>
+                                            </span>
+                                            Support
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <div style={{ ...card, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}>
+                                    <div>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                                            <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: C.ink }}>Spending Limit & KYC Tier</h2>
+                                            <Pill label={`Tier ${kyc.tier}`} status={kyc.tier >= 1 ? "approved" : kyc.status} />
+                                        </div>
+                                        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, marginBottom: 8 }}>
+                                            <span style={{ color: C.muted }}>Used this 30 days</span>
+                                            <span style={{ fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
+                                                ${kyc.usedMonthlyUsd.toFixed(2)} / ${kyc.monthlyLimitUsd.toLocaleString()}
+                                            </span>
+                                        </div>
+                                        <div style={{ height: 10, borderRadius: 999, background: "#E2E8F0", overflow: "hidden" }}>
+                                            <div
+                                                style={{
+                                                    height: "100%",
+                                                    width: `${pctUsed}%`,
+                                                    background: pctUsed >= 90 ? "#DC2626" : C.primary,
+                                                    borderRadius: 999,
+                                                    transition: "width 0.3s ease",
+                                                }}
+                                            />
+                                        </div>
+                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 18 }}>
+                                            <div style={{ padding: 12, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}` }}>
+                                                <div style={{ fontSize: 11.5, color: C.muted }}>Per-Order Max</div>
+                                                <div style={{ fontSize: 17, fontWeight: 700, color: C.ink, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
+                                                    ${kyc.perOrderLimitUsd.toLocaleString()}
+                                                </div>
+                                            </div>
+                                            <div style={{ padding: 12, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}` }}>
+                                                <div style={{ fontSize: 11.5, color: C.muted }}>Email Status</div>
+                                                <div style={{ fontSize: 14, fontWeight: 700, color: user.emailVerified ? C.successText : C.warnText, marginTop: 4 }}>
+                                                    {user.emailVerified ? "Verified" : "Unverified"}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {kyc.tier === 0 ? (
+                                        <div style={{ padding: 14, borderRadius: 12, background: C.primarySoft, border: `1px solid ${C.primaryBorder}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+                                            <div style={{ fontSize: 12.5, color: C.ink, lineHeight: 1.45 }}>
+                                                <strong>Unlock Tier 1 limits</strong>
+                                                <div style={{ color: C.text }}>Up to $2,500/order · $10,000/30d</div>
+                                            </div>
+                                            <button type="button" onClick={() => selectTab("kyc")} style={{ ...primaryBtn, padding: "7px 14px", fontSize: 12.5 }}>
+                                                Upgrade
+                                            </button>
+                                        </div>
+                                    ) : (
+                                        <div style={{ fontSize: 13, color: C.muted }}>
+                                            Your account has Tier 1 verified order limits enabled.
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Row 3: Recent Transactions */}
+                            <div style={card}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+                                    <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: C.ink }}>Recent Transactions</h2>
+                                    <button type="button" onClick={() => selectTab("transactions")} style={{ background: "none", border: "none", color: C.primary, fontSize: 13, fontWeight: 600, cursor: "pointer", fontFamily: C.font }}>
+                                        View all →
                                     </button>
+                                </div>
+                                {data.transactions.length === 0 ? (
+                                    <div style={{ padding: "28px 12px", textAlign: "center", color: C.muted, fontSize: 14 }}>
+                                        No transactions yet. Submit your first card order to see activity here.
+                                    </div>
                                 ) : (
-                                    <a href="/pricing" style={{ textDecoration: "none", padding: "9px 18px", borderRadius: 999, background: T.lime, color: T.textDark, fontSize: 13, fontWeight: 700 }}>
-                                        Order Your First Card →
-                                    </a>
+                                    <div>
+                                        {data.transactions.slice(0, 5).map((tx, idx) => (
+                                            <div
+                                                key={tx.id}
+                                                style={{
+                                                    display: "flex",
+                                                    justifyContent: "space-between",
+                                                    alignItems: "center",
+                                                    gap: 12,
+                                                    padding: "13px 4px",
+                                                    borderTop: idx === 0 ? "none" : `1px solid ${C.borderSoft}`,
+                                                    flexWrap: "wrap",
+                                                }}
+                                            >
+                                                <div style={{ minWidth: 0 }}>
+                                                    <div style={{ fontSize: 14, fontWeight: 600, color: C.ink }}>{tx.description}</div>
+                                                    <div style={{ fontSize: 12.5, color: C.muted, marginTop: 2 }}>
+                                                        {tx.network || tx.currency} · {new Date(tx.createdAt).toLocaleDateString()}
+                                                    </div>
+                                                </div>
+                                                <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                                                    <span style={{ fontSize: 14, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
+                                                        ${tx.amountUsd.toFixed(2)}
+                                                    </span>
+                                                    <Pill label={tx.status} status={tx.status} />
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
                                 )}
                             </div>
                         </div>
-                    </div>
+                    )}
 
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 14 }}>
-                        <div style={cardBox}>
-                            <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
-                                <h2 style={{ margin: 0, fontSize: 17 }}>Recent Orders</h2>
-                                <button type="button" onClick={() => selectTab("orders")} style={{ background: "none", border: "none", color: T.iceBlue, cursor: "pointer", fontSize: 12.5 }}>View all</button>
-                            </div>
-                            {data.orders.length === 0 ? (
-                                <p style={{ color: T.muted, fontSize: 14, margin: 0 }}>No orders submitted yet.</p>
+                    {/* === MY CARDS === */}
+                    {tab === "cards" && (
+                        <div>
+                            {data.cards.length === 0 ? (
+                                <div style={{ ...card, padding: "48px 24px", textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: 20 }}>
+                                    <div style={{ maxWidth: 340, width: "100%" }}>
+                                        <VirtualCardArt
+                                            brand="Visa"
+                                            theme="indigo-premium"
+                                            label="Vcartone Virtual"
+                                            last4="0000"
+                                            holderLabel="ILLUSTRATIVE PREVIEW"
+                                            status="PREVIEW"
+                                            tierBadge="VIRTUAL"
+                                            faded
+                                        />
+                                    </div>
+                                    <div style={{ maxWidth: 440 }}>
+                                        <h2 style={{ margin: "0 0 8px", fontSize: 20, fontWeight: 700, color: C.ink }}>No cards issued yet</h2>
+                                        <p style={{ margin: "0 0 20px", fontSize: 14, color: C.muted, lineHeight: 1.6 }}>
+                                            Choose a Visa or Mastercard virtual card plan. Once your crypto payment is verified manually, your issued masked card summary will appear here.
+                                        </p>
+                                        <Link to="/pricing" style={primaryBtn}>
+                                            Order Your First Card
+                                        </Link>
+                                    </div>
+                                </div>
                             ) : (
-                                <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                                    {data.orders.slice(0, 4).map((o) => (
-                                        <div key={o.id} style={{ padding: 12, borderRadius: 12, background: T.surface, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                                            <div><div style={{ fontWeight: 600, fontSize: 14 }}>{o.plan}</div><div style={{ fontSize: 12, color: T.muted }}>${o.amountUsd.toFixed(2)} · {o.network}</div></div>
-                                            <Pill label={o.status.replace("_", " ")} status={o.status} />
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20 }}>
+                                    {data.cards.map((c, idx) => (
+                                        <div key={c.id} style={{ ...card, padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
+                                            <VirtualCardArt
+                                                brand={c.brand}
+                                                theme={pickCardTheme(c.brand, c.label, idx)}
+                                                label={c.label}
+                                                last4={c.last4}
+                                                expMonth={c.expMonth}
+                                                expYear={c.expYear}
+                                                holderLabel={user.name}
+                                                status={c.status.toUpperCase()}
+                                                tierBadge="VIRTUAL"
+                                                compact
+                                            />
+                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10, paddingTop: 4, borderTop: `1px solid ${C.borderSoft}` }}>
+                                                <div>
+                                                    <div style={{ fontSize: 11, color: C.muted }}>Limit</div>
+                                                    <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>${c.spendingLimitUsd.toLocaleString()}</div>
+                                                </div>
+                                                <div>
+                                                    <div style={{ fontSize: 11, color: C.muted }}>Expires</div>
+                                                    <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
+                                                        {String(c.expMonth).padStart(2, "0")}/{String(c.expYear).slice(-2)}
+                                                    </div>
+                                                </div>
+                                                <div style={{ textAlign: "right" }}>
+                                                    <div style={{ fontSize: 11, color: C.muted, marginBottom: 2 }}>Status</div>
+                                                    <Pill label={c.status} status={c.status} />
+                                                </div>
+                                            </div>
                                         </div>
                                     ))}
                                 </div>
                             )}
                         </div>
-                        <div style={cardBox}>
-                            <h2 style={{ margin: "0 0 12px", fontSize: 17 }}>Quick Actions</h2>
-                            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                                <a href="/pricing" style={{ textDecoration: "none", padding: 12, borderRadius: 12, background: T.surface, color: T.white, fontWeight: 600, fontSize: 14 }}>Order a New Card →</a>
-                                <button type="button" onClick={() => selectTab("kyc")} style={{ textAlign: "left", padding: 12, borderRadius: 12, background: T.surface, border: "none", color: T.white, fontWeight: 600, fontSize: 14, cursor: "pointer" }}>Request KYC Verification →</button>
-                                <button type="button" onClick={() => selectTab("tickets")} style={{ textAlign: "left", padding: 12, borderRadius: 12, background: T.surface, border: "none", color: T.white, fontWeight: 600, fontSize: 14, cursor: "pointer" }}>Open Support Ticket →</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {/* TRANSACTIONS */}
-            {tab === "transactions" && (
-                <div style={cardBox}>
-                    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 16 }}>
-                        <h2 style={{ margin: 0, fontSize: 20 }}>Transactions</h2>
-                        <button type="button" onClick={() => exportTransactionsCsv(txList)} disabled={txList.length === 0} style={{ padding: "8px 14px", borderRadius: 999, background: T.surface, border: `1px solid ${T.border}`, color: T.white, fontSize: 13, fontWeight: 600, cursor: txList.length ? "pointer" : "not-allowed", opacity: txList.length ? 1 : 0.5 }}>
-                            Export CSV
-                        </button>
-                    </div>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10, marginBottom: 16 }}>
-                        <input value={txQuery} onChange={(e) => { setTxQuery(e.target.value); void loadFilteredTransactions(txType, txStatus, e.target.value) }} placeholder="Search description or TX..." style={inputStyle} />
-                        <select value={txType} onChange={(e) => { setTxType(e.target.value); void loadFilteredTransactions(e.target.value, txStatus, txQuery) }} style={inputStyle}>
-                            <option value="">All types</option>
-                            <option value="card_order">Card Order</option>
-                            <option value="deposit">Deposit</option>
-                            <option value="refund">Refund</option>
-                            <option value="fee">Fee</option>
-                        </select>
-                        <select value={txStatus} onChange={(e) => { setTxStatus(e.target.value); void loadFilteredTransactions(txType, e.target.value, txQuery) }} style={inputStyle}>
-                            <option value="">All statuses</option>
-                            <option value="pending">Pending</option>
-                            <option value="completed">Completed</option>
-                            <option value="failed">Failed</option>
-                            <option value="refunded">Refunded</option>
-                        </select>
-                    </div>
-                    {txList.length === 0 ? (
-                        <div style={{ padding: 32, textAlign: "center", color: T.muted, background: T.surface, borderRadius: 14 }}>No transactions found.</div>
-                    ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                            {txList.map((tx) => (
-                                <div key={tx.id} style={{ padding: 14, borderRadius: 14, background: T.surface, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
-                                    <div>
-                                        <div style={{ fontWeight: 700, fontSize: 14.5 }}>{tx.description}</div>
-                                        <div style={{ fontSize: 12.5, color: T.muted }}>{tx.type} · {tx.network || "USD"} · {new Date(tx.createdAt).toLocaleString()}</div>
-                                    </div>
-                                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                                        <strong>${tx.amountUsd.toFixed(2)}</strong>
-                                        <Pill label={tx.status} status={tx.status} />
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
                     )}
-                </div>
-            )}
 
-            {/* ORDERS */}
-            {tab === "orders" && (
-                <div style={cardBox}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 }}>
-                        <h2 style={{ margin: 0, fontSize: 20 }}>My Orders</h2>
-                        <a href="/pricing" style={{ textDecoration: "none", padding: "9px 16px", borderRadius: 999, background: T.blue, color: T.white, fontSize: 13.5, fontWeight: 700 }}>+ New Order</a>
-                    </div>
-                    {data.orders.length === 0 ? (
-                        <div style={{ padding: 32, textAlign: "center", color: T.muted, background: T.surface, borderRadius: 14 }}>You have no orders yet. Choose a plan on the Pricing page to start.</div>
-                    ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                            {data.orders.map((o) => (
-                                <div key={o.id} style={{ padding: 16, borderRadius: 14, background: T.surface, display: "flex", flexDirection: "column", gap: 6 }}>
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                                        <strong style={{ fontSize: 15.5 }}>{o.plan}</strong>
-                                        <Pill label={o.status.replace("_", " ")} status={o.status} />
-                                    </div>
-                                    <div style={{ fontSize: 13.5, color: T.muted }}>${o.amountUsd.toFixed(2)} USD · {o.network} · ID: {o.id}</div>
-                                    {o.txHash && <div style={{ fontSize: 12, color: T.iceBlue, wordBreak: "break-all" }}>TX: {o.txHash}</div>}
-                                    <div style={{ fontSize: 12, color: T.muted }}>Created {new Date(o.createdAt).toLocaleString()}</div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
-            )}
-
-            {/* CARDS */}
-            {tab === "cards" && (
-                <div style={cardBox}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
-                        <h2 style={{ margin: 0, fontSize: 20 }}>My Cards</h2>
-                        <a href="/pricing" style={{ textDecoration: "none", padding: "9px 16px", borderRadius: 999, background: T.blue, color: T.white, fontSize: 13.5, fontWeight: 700 }}>+ Order Card</a>
-                    </div>
-                    {data.cards.length === 0 ? (
-                        <div style={{ padding: "32px 20px", textAlign: "center", background: T.surface, borderRadius: 18, border: `1px solid ${T.border}`, color: T.muted, display: "flex", flexDirection: "column", alignItems: "center", gap: 18 }}>
-                            <div style={{ maxWidth: 340, width: "100%" }}>
-                                <VirtualCardArt
-                                    brand="Visa"
-                                    theme="indigo-premium"
-                                    label="Vcartone Virtual"
-                                    last4="0000"
-                                    holderLabel="ILLUSTRATIVE PREVIEW"
-                                    status="PREVIEW"
-                                    tierBadge="VIRTUAL"
-                                    faded
-                                />
-                            </div>
-                            <div style={{ maxWidth: 460 }}>
-                                <div style={{ fontSize: 16, fontWeight: 700, color: T.white, marginBottom: 6 }}>No cards issued yet</div>
-                                <p style={{ margin: "0 0 16px", fontSize: 14, lineHeight: 1.55 }}>
-                                    After you submit a card order and we verify your crypto payment, your issued masked card summary will appear here.
-                                </p>
-                                <a href="/pricing" style={{ display: "inline-block", textDecoration: "none", padding: "11px 22px", borderRadius: 999, background: T.lime, color: T.textDark, fontSize: 13.5, fontWeight: 700 }}>
-                                    Order Your First Card
-                                </a>
-                            </div>
-                        </div>
-                    ) : (
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 18 }}>
-                            {data.cards.map((c, idx) => (
-                                <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, borderRadius: 22, background: T.surface, border: `1px solid ${T.border}` }}>
-                                    <VirtualCardArt
-                                        brand={c.brand}
-                                        theme={pickCardTheme(c.brand, c.label, idx)}
-                                        label={c.label}
-                                        last4={c.last4}
-                                        expMonth={c.expMonth}
-                                        expYear={c.expYear}
-                                        holderLabel={user.name}
-                                        status={c.status.toUpperCase()}
-                                        tierBadge="VIRTUAL"
-                                        compact
+                    {/* === TRANSACTIONS === */}
+                    {tab === "transactions" && (
+                        <div style={card}>
+                            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 18 }}>
+                                <div style={{ display: "flex", flexWrap: "wrap", gap: 10, flex: 1, minWidth: 220 }}>
+                                    <input
+                                        value={txQuery}
+                                        onChange={(e) => {
+                                            setTxQuery(e.target.value)
+                                            void loadFilteredTransactions(txType, txStatus, e.target.value)
+                                        }}
+                                        placeholder="Search description or TX hash…"
+                                        style={{ ...inputStyle, maxWidth: 280 }}
                                     />
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 6px", fontSize: 13, color: T.muted, gap: 8 }}>
-                                        <span>{c.brand} · {c.currency}</span>
-                                        <span style={{ color: T.white, fontWeight: 700 }}>Limit: ${c.spendingLimitUsd.toLocaleString()}</span>
-                                    </div>
+                                    <select
+                                        value={txType}
+                                        onChange={(e) => {
+                                            setTxType(e.target.value)
+                                            void loadFilteredTransactions(e.target.value, txStatus, txQuery)
+                                        }}
+                                        style={{ ...inputStyle, width: "auto" }}
+                                    >
+                                        <option value="">All types</option>
+                                        <option value="card_order">Card Order</option>
+                                        <option value="deposit">Deposit</option>
+                                        <option value="refund">Refund</option>
+                                        <option value="fee">Fee</option>
+                                    </select>
+                                    <select
+                                        value={txStatus}
+                                        onChange={(e) => {
+                                            setTxStatus(e.target.value)
+                                            void loadFilteredTransactions(txType, e.target.value, txQuery)
+                                        }}
+                                        style={{ ...inputStyle, width: "auto" }}
+                                    >
+                                        <option value="">All statuses</option>
+                                        <option value="pending">Pending</option>
+                                        <option value="completed">Completed</option>
+                                        <option value="failed">Failed</option>
+                                        <option value="refunded">Refunded</option>
+                                    </select>
                                 </div>
-                            ))}
+                                <button
+                                    type="button"
+                                    onClick={() => exportTransactionsCsv(txList)}
+                                    disabled={txList.length === 0}
+                                    style={{ ...secondaryBtn, opacity: txList.length ? 1 : 0.5, cursor: txList.length ? "pointer" : "not-allowed" }}
+                                >
+                                    Export CSV
+                                </button>
+                            </div>
+
+                            {txList.length === 0 ? (
+                                <div style={{ padding: "40px 16px", textAlign: "center", color: C.muted, fontSize: 14, borderTop: `1px solid ${C.borderSoft}` }}>
+                                    No transactions match your filter.
+                                </div>
+                            ) : (
+                                <div style={{ overflowX: "auto" }}>
+                                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+                                        <thead>
+                                            <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Description</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Network</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Date</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Status</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600, textAlign: "right" }}>Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {txList.map((tx) => (
+                                                <tr key={tx.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
+                                                    <td style={{ padding: "13px 8px", color: C.ink, fontWeight: 600 }}>
+                                                        {tx.description}
+                                                        <div style={{ fontSize: 11.5, color: C.subtle, fontWeight: 500, marginTop: 2 }}>{tx.type}</div>
+                                                    </td>
+                                                    <td style={{ padding: "13px 8px", color: C.text }}>{tx.network || tx.currency}</td>
+                                                    <td style={{ padding: "13px 8px", color: C.muted, whiteSpace: "nowrap" }}>{new Date(tx.createdAt).toLocaleDateString()}</td>
+                                                    <td style={{ padding: "13px 8px" }}><Pill label={tx.status} status={tx.status} /></td>
+                                                    <td style={{ padding: "13px 8px", textAlign: "right", fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                                                        ${tx.amountUsd.toFixed(2)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* === ORDERS === */}
+                    {tab === "orders" && (
+                        <div style={card}>
+                            {data.orders.length === 0 ? (
+                                <div style={{ padding: "40px 16px", textAlign: "center", color: C.muted, fontSize: 14 }}>
+                                    <p style={{ margin: "0 0 16px" }}>You haven&rsquo;t submitted any card orders yet.</p>
+                                    <Link to="/pricing" style={primaryBtn}>Browse Card Plans</Link>
+                                </div>
+                            ) : (
+                                <div style={{ overflowX: "auto" }}>
+                                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+                                        <thead>
+                                            <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Order</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Network</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>TX Hash</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Date</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Status</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600, textAlign: "right" }}>Amount</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {data.orders.map((o) => (
+                                                <tr key={o.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
+                                                    <td style={{ padding: "13px 8px" }}>
+                                                        <div style={{ fontWeight: 600, color: C.ink }}>{o.plan}</div>
+                                                        <div style={{ fontSize: 11.5, color: C.subtle, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", marginTop: 2 }}>{o.id}</div>
+                                                    </td>
+                                                    <td style={{ padding: "13px 8px", color: C.text }}>{o.network}</td>
+                                                    <td style={{ padding: "13px 8px", color: C.muted, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12 }}>
+                                                        {o.txHash ? truncateHash(o.txHash) : "—"}
+                                                    </td>
+                                                    <td style={{ padding: "13px 8px", color: C.muted, whiteSpace: "nowrap" }}>{new Date(o.createdAt).toLocaleDateString()}</td>
+                                                    <td style={{ padding: "13px 8px" }}><Pill label={o.status.replace("_", " ")} status={o.status} /></td>
+                                                    <td style={{ padding: "13px 8px", textAlign: "right", fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
+                                                        ${o.amountUsd.toFixed(2)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* === KYC & LIMITS === */}
+                    {tab === "kyc" && (
+                        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+                                <div style={{ ...card, border: kyc.tier === 0 ? `2px solid ${C.primary}` : `1px solid ${C.border}` }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                                        <span style={{ fontSize: 11.5, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>Tier 0 · Basic</span>
+                                        {kyc.tier === 0 && <Pill label="Current" status="info" />}
+                                    </div>
+                                    <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, letterSpacing: "-0.02em" }}>$250 <span style={{ fontSize: 14, color: C.muted, fontWeight: 500 }}>/ order</span></div>
+                                    <p style={{ margin: "6px 0 0", fontSize: 13.5, color: C.muted }}>Up to $500 rolling 30-day order volume with email verification.</p>
+                                </div>
+                                <div style={{ ...card, border: kyc.tier >= 1 ? `2px solid ${C.primary}` : `1px solid ${C.primaryBorder}`, background: kyc.tier >= 1 ? C.surface : "linear-gradient(180deg, #FFFFFF 0%, #F8FBFF 100%)" }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                                        <span style={{ fontSize: 11.5, fontWeight: 700, color: C.primary, textTransform: "uppercase", letterSpacing: "0.06em" }}>Tier 1 · Verified</span>
+                                        <Pill label={kyc.tier >= 1 ? "Active" : "Recommended"} status={kyc.tier >= 1 ? "approved" : "info"} />
+                                    </div>
+                                    <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, letterSpacing: "-0.02em" }}>$2,500 <span style={{ fontSize: 14, color: C.muted, fontWeight: 500 }}>/ order</span></div>
+                                    <p style={{ margin: "6px 0 0", fontSize: 13.5, color: C.muted }}>Up to $10,000 rolling 30-day volume after manual KYC review.</p>
+                                </div>
+                            </div>
+
+                            <div style={card}>
+                                <h2 style={{ margin: "0 0 6px", fontSize: 17, fontWeight: 700, color: C.ink }}>Request Verification</h2>
+                                <p style={{ margin: "0 0 18px", fontSize: 13.5, color: C.muted }}>
+                                    Submit non-sensitive metadata only (no ID image uploads). Our team will follow up securely by email to complete manual review.
+                                </p>
+                                <form onSubmit={(e) => void handleKycSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+                                        <div>
+                                            <label style={labelStyle}>Legal full name</label>
+                                            <input required value={kycFullName} onChange={(e) => setKycFullName(e.target.value)} placeholder="Your full legal name" style={inputStyle} />
+                                        </div>
+                                        <div>
+                                            <label style={labelStyle}>Country of residence</label>
+                                            <input required value={kycCountry} onChange={(e) => setKycCountry(e.target.value)} placeholder="e.g., Canada" style={inputStyle} />
+                                        </div>
+                                        <div>
+                                            <label style={labelStyle}>Document type</label>
+                                            <select value={kycDocType} onChange={(e) => setKycDocType(e.target.value)} style={inputStyle}>
+                                                <option value="passport">Passport</option>
+                                                <option value="national_id">National ID</option>
+                                                <option value="drivers_license">Driver&rsquo;s License</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style={labelStyle}>Optional note (no ID numbers)</label>
+                                            <input value={kycNote} onChange={(e) => setKycNote(e.target.value)} placeholder="Optional reference note" style={inputStyle} />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <button type="submit" disabled={busy} style={primaryBtn}>
+                                            {busy ? "Submitting…" : "Submit Verification Request"}
+                                        </button>
+                                    </div>
+                                </form>
+
+                                {kycRequests.length > 0 && (
+                                    <div style={{ marginTop: 24, paddingTop: 18, borderTop: `1px solid ${C.borderSoft}` }}>
+                                        <h3 style={{ margin: "0 0 12px", fontSize: 14.5, fontWeight: 700, color: C.ink }}>Submitted Requests</h3>
+                                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                                            {kycRequests.map((r) => (
+                                                <div key={r.id} style={{ padding: "12px 14px", borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
+                                                    <div>
+                                                        <div style={{ fontSize: 14, fontWeight: 600, color: C.ink }}>{r.fullName}</div>
+                                                        <div style={{ fontSize: 12.5, color: C.muted }}>{r.country} · {r.docType} · {new Date(r.createdAt).toLocaleDateString()}</div>
+                                                    </div>
+                                                    <Pill label={r.status} status={r.status} />
+                                                </div>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* === SUPPORT === */}
+                    {tab === "tickets" && (
+                        <div className="vc-dash-2col">
+                            <div style={card}>
+                                <h2 style={{ margin: "0 0 14px", fontSize: 17, fontWeight: 700, color: C.ink }}>New Request</h2>
+                                <form onSubmit={(e) => void handleTicketSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                                    <div>
+                                        <label style={labelStyle}>Subject</label>
+                                        <input required value={tktSubject} onChange={(e) => setTktSubject(e.target.value)} placeholder="Brief summary" style={inputStyle} />
+                                    </div>
+                                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                                        <div>
+                                            <label style={labelStyle}>Category</label>
+                                            <select value={tktCategory} onChange={(e) => setTktCategory(e.target.value)} style={inputStyle}>
+                                                <option value="order_followup">Order follow-up</option>
+                                                <option value="card_issue">Card issue</option>
+                                                <option value="refund">Refund request</option>
+                                                <option value="general">General question</option>
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style={labelStyle}>Order ID (optional)</label>
+                                            <input value={tktOrderId} onChange={(e) => setTktOrderId(e.target.value)} placeholder="ord_…" style={inputStyle} />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label style={labelStyle}>Message</label>
+                                        <textarea required rows={4} value={tktMessage} onChange={(e) => setTktMessage(e.target.value)} placeholder="How can we help?" style={{ ...inputStyle, resize: "vertical" }} />
+                                    </div>
+                                    <div>
+                                        <button type="submit" disabled={busy} style={primaryBtn}>
+                                            {busy ? "Sending…" : "Submit Ticket"}
+                                        </button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div style={card}>
+                                <h2 style={{ margin: "0 0 14px", fontSize: 17, fontWeight: 700, color: C.ink }}>Your Tickets</h2>
+                                {tickets.length === 0 ? (
+                                    <div style={{ padding: "36px 12px", textAlign: "center", color: C.muted, fontSize: 14 }}>
+                                        No support tickets yet.
+                                    </div>
+                                ) : (
+                                    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                                        {tickets.map((t) => (
+                                            <div key={t.id} style={{ padding: 14, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}` }}>
+                                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                                                    <strong style={{ fontSize: 14, color: C.ink }}>{t.subject}</strong>
+                                                    <Pill label={t.status.replace("_", " ")} status={t.status} />
+                                                </div>
+                                                <div style={{ fontSize: 12, color: C.subtle, marginBottom: 6 }}>{t.id} · {t.category} · {new Date(t.createdAt).toLocaleDateString()}</div>
+                                                <div style={{ fontSize: 13.5, color: C.text, lineHeight: 1.5 }}>{t.message}</div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* === SETTINGS === */}
+                    {tab === "security" && (
+                        <div className="vc-dash-2col">
+                            <div style={card}>
+                                <h2 style={{ margin: "0 0 14px", fontSize: 16.5, fontWeight: 700, color: C.ink }}>Profile</h2>
+                                <form onSubmit={(e) => void handleProfileSave(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                                    <div>
+                                        <label style={labelStyle}>Display Name</label>
+                                        <input required value={profileName} onChange={(e) => setProfileName(e.target.value)} style={inputStyle} />
+                                    </div>
+                                    <div>
+                                        <label style={labelStyle}>Email Address</label>
+                                        <input disabled value={user.email} style={{ ...inputStyle, background: C.surfaceMuted, color: C.muted }} />
+                                    </div>
+                                    <div>
+                                        <button type="submit" disabled={busy} style={primaryBtn}>Save Profile</button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div style={card}>
+                                <h2 style={{ margin: "0 0 14px", fontSize: 16.5, fontWeight: 700, color: C.ink }}>Change Password</h2>
+                                <form onSubmit={(e) => void handlePasswordChange(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                                    <div>
+                                        <label style={labelStyle}>Current password</label>
+                                        <input type="password" required value={curPass} onChange={(e) => setCurPass(e.target.value)} style={inputStyle} />
+                                    </div>
+                                    <div>
+                                        <label style={labelStyle}>New password (min. 8 characters)</label>
+                                        <input type="password" required minLength={8} value={newPass} onChange={(e) => setNewPass(e.target.value)} style={inputStyle} />
+                                    </div>
+                                    <div>
+                                        <button type="submit" disabled={busy} style={primaryBtn}>Update Password</button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div style={card}>
+                                <h2 style={{ margin: "0 0 14px", fontSize: 16.5, fontWeight: 700, color: C.ink }}>Email Preferences</h2>
+                                <form onSubmit={(e) => void handleProfileSave(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                                    <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: C.text, cursor: "pointer" }}>
+                                        <input type="checkbox" checked={optOrders} onChange={(e) => setOptOrders(e.target.checked)} />
+                                        Order confirmation & status emails
+                                    </label>
+                                    <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: C.text, cursor: "pointer" }}>
+                                        <input type="checkbox" checked={optSecurity} onChange={(e) => setOptSecurity(e.target.checked)} />
+                                        Security alert emails
+                                    </label>
+                                    <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: C.text, cursor: "pointer" }}>
+                                        <input type="checkbox" checked={optMarketing} onChange={(e) => setOptMarketing(e.target.checked)} />
+                                        Product news & updates
+                                    </label>
+                                    <div style={{ marginTop: 4 }}>
+                                        <button type="submit" disabled={busy} style={secondaryBtn}>Save Preferences</button>
+                                    </div>
+                                </form>
+                            </div>
+
+                            <div style={card}>
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
+                                    <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 700, color: C.ink }}>Active Devices & Sessions</h2>
+                                    <button type="button" onClick={() => void handleRevokeOthers()} disabled={busy} style={{ ...secondaryBtn, color: C.dangerText, borderColor: C.dangerBorder }}>
+                                        Sign out other devices
+                                    </button>
+                                </div>
+                                {sessions.length === 0 ? (
+                                    <div style={{ fontSize: 13.5, color: C.muted }}>Only your current session is active.</div>
+                                ) : (
+                                    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                                        {sessions.map((s) => (
+                                            <div key={s.id} style={{ padding: "11px 13px", borderRadius: 10, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                                                <div style={{ fontSize: 12.5, color: C.text }}>
+                                                    <div style={{ fontWeight: 600, color: C.ink }}>{s.isCurrent ? "Current browser session" : "Signed-in device"}</div>
+                                                    <div style={{ color: C.muted, marginTop: 2 }}>Started {new Date(s.createdAt).toLocaleString()}</div>
+                                                </div>
+                                                {s.isCurrent && <Pill label="Active" status="active" />}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     )}
                 </div>
-            )}
-
-            {/* KYC & LIMITS */}
-            {tab === "kyc" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 14 }}>
-                        <div style={{ ...cardBox, border: kyc.tier === 0 ? `1px solid ${T.lime}` : `1px solid ${T.border}` }}>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: T.muted }}>TIER 0 (BASIC / UNVERIFIED)</div>
-                            <h3 style={{ margin: "6px 0 8px", fontSize: 22 }}>$250 / order</h3>
-                            <p style={{ margin: 0, fontSize: 13.5, color: T.muted }}>Up to $500 rolling 30-day total.</p>
-                        </div>
-                        <div style={{ ...cardBox, border: kyc.tier >= 1 ? `1px solid ${T.lime}` : `1px solid ${T.border}` }}>
-                            <div style={{ fontSize: 12, fontWeight: 700, color: T.lime }}>TIER 1 (KYC VERIFIED)</div>
-                            <h3 style={{ margin: "6px 0 8px", fontSize: 22 }}>$2,500 / order</h3>
-                            <p style={{ margin: 0, fontSize: 13.5, color: T.muted }}>Up to $10,000 rolling 30-day total.</p>
-                        </div>
-                    </div>
-
-                    <div style={cardBox}>
-                        <h2 style={{ margin: "0 0 8px", fontSize: 20 }}>Request KYC Verification</h2>
-                        <p style={{ margin: "0 0 16px", fontSize: 13.5, color: T.muted }}>Submit non-sensitive metadata only (no ID image uploads). Our team will follow up securely by email to complete manual review.</p>
-                        <form onSubmit={(e) => void handleKycSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-                                <input required value={kycFullName} onChange={(e) => setKycFullName(e.target.value)} placeholder="Legal full name" style={inputStyle} />
-                                <input required value={kycCountry} onChange={(e) => setKycCountry(e.target.value)} placeholder="Country of residence" style={inputStyle} />
-                                <select value={kycDocType} onChange={(e) => setKycDocType(e.target.value)} style={inputStyle}>
-                                    <option value="passport">Passport</option>
-                                    <option value="national_id">National ID</option>
-                                    <option value="drivers_license">Driver's License</option>
-                                </select>
-                            </div>
-                            <input value={kycNote} onChange={(e) => setKycNote(e.target.value)} placeholder="Optional reference note (do NOT enter ID numbers)" style={inputStyle} />
-                            <button type="submit" disabled={busy} style={{ alignSelf: "flex-start", padding: "11px 22px", borderRadius: 999, border: "none", background: T.blue, color: T.white, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-                                {busy ? "Submitting..." : "Submit Verification Request"}
-                            </button>
-                        </form>
-
-                        {kycRequests.length > 0 && (
-                            <div style={{ marginTop: 22, borderTop: `1px solid ${T.border}`, paddingTop: 16 }}>
-                                <h3 style={{ margin: "0 0 10px", fontSize: 16 }}>Submitted Requests</h3>
-                                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                                    {kycRequests.map((r) => (
-                                        <div key={r.id} style={{ padding: 12, borderRadius: 12, background: T.surface, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                                            <div><strong style={{ fontSize: 14 }}>{r.fullName}</strong><div style={{ fontSize: 12.5, color: T.muted }}>{r.country} · {r.docType} · {new Date(r.createdAt).toLocaleDateString()}</div></div>
-                                            <Pill label={r.status} status={r.status} />
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                </div>
-            )}
-
-            {/* TICKETS */}
-            {tab === "tickets" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                    <div style={cardBox}>
-                        <h2 style={{ margin: "0 0 12px", fontSize: 20 }}>Open a Support Ticket</h2>
-                        <form onSubmit={(e) => void handleTicketSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
-                                <input required value={tktSubject} onChange={(e) => setTktSubject(e.target.value)} placeholder="Subject" style={inputStyle} />
-                                <select value={tktCategory} onChange={(e) => setTktCategory(e.target.value)} style={inputStyle}>
-                                    <option value="order_followup">Order follow-up</option>
-                                    <option value="card_issue">Card issue</option>
-                                    <option value="refund">Refund request</option>
-                                    <option value="general">General question</option>
-                                </select>
-                                <input value={tktOrderId} onChange={(e) => setTktOrderId(e.target.value)} placeholder="Order ID (optional)" style={inputStyle} />
-                            </div>
-                            <textarea required rows={4} value={tktMessage} onChange={(e) => setTktMessage(e.target.value)} placeholder="Describe your question or issue..." style={{ ...inputStyle, resize: "vertical" }} />
-                            <button type="submit" disabled={busy} style={{ alignSelf: "flex-start", padding: "11px 22px", borderRadius: 999, border: "none", background: T.blue, color: T.white, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
-                                {busy ? "Sending..." : "Submit Ticket"}
-                            </button>
-                        </form>
-                    </div>
-                    <div style={cardBox}>
-                        <h3 style={{ margin: "0 0 12px", fontSize: 18 }}>Your Tickets</h3>
-                        {tickets.length === 0 ? (
-                            <p style={{ color: T.muted, fontSize: 14, margin: 0 }}>No support tickets yet.</p>
-                        ) : (
-                            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                                {tickets.map((t) => (
-                                    <div key={t.id} style={{ padding: 14, borderRadius: 12, background: T.surface }}>
-                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
-                                            <strong>{t.subject}</strong>
-                                            <Pill label={t.status.replace("_", " ")} status={t.status} />
-                                        </div>
-                                        <div style={{ fontSize: 12, color: T.muted, marginBottom: 6 }}>{t.id} · {t.category} · {new Date(t.createdAt).toLocaleString()}</div>
-                                        <div style={{ fontSize: 13.5, color: "#CBD5E1" }}>{t.message}</div>
-                                    </div>
-                                ))}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            )}
-
-            {/* SECURITY & SETTINGS */}
-            {tab === "security" && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-                    <div style={cardBox}>
-                        <h2 style={{ margin: "0 0 12px", fontSize: 19 }}>Profile & Email Preferences</h2>
-                        <form onSubmit={(e) => void handleProfileSave(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                            <div><label style={{ display: "block", fontSize: 12.5, color: T.muted, marginBottom: 6 }}>Display Name</label><input required value={profileName} onChange={(e) => setProfileName(e.target.value)} style={inputStyle} /></div>
-                            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}><input type="checkbox" checked={optOrders} onChange={(e) => setOptOrders(e.target.checked)} /> Order confirmation & status emails</label>
-                            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}><input type="checkbox" checked={optSecurity} onChange={(e) => setOptSecurity(e.target.checked)} /> Security alert emails</label>
-                            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}><input type="checkbox" checked={optMarketing} onChange={(e) => setOptMarketing(e.target.checked)} /> Product news & updates</label>
-                            <button type="submit" disabled={busy} style={{ alignSelf: "flex-start", padding: "10px 20px", borderRadius: 999, border: "none", background: T.blue, color: T.white, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Save Preferences</button>
-                        </form>
-                    </div>
-
-                    <div style={cardBox}>
-                        <h2 style={{ margin: "0 0 12px", fontSize: 19 }}>Change Password</h2>
-                        <form onSubmit={(e) => void handlePasswordChange(e)} style={{ display: "flex", flexDirection: "column", gap: 12, maxWidth: 420 }}>
-                            <input type="password" required value={curPass} onChange={(e) => setCurPass(e.target.value)} placeholder="Current password" style={inputStyle} />
-                            <input type="password" required minLength={8} value={newPass} onChange={(e) => setNewPass(e.target.value)} placeholder="New password (min. 8 characters)" style={inputStyle} />
-                            <button type="submit" disabled={busy} style={{ alignSelf: "flex-start", padding: "10px 20px", borderRadius: 999, border: "none", background: T.blue, color: T.white, fontSize: 14, fontWeight: 700, cursor: "pointer" }}>Update Password</button>
-                        </form>
-                    </div>
-
-                    <div style={cardBox}>
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 12 }}>
-                            <h2 style={{ margin: 0, fontSize: 19 }}>Active Sessions</h2>
-                            <button type="button" onClick={() => void handleRevokeOthers()} disabled={busy} style={{ padding: "8px 14px", borderRadius: 999, background: T.dangerBg, border: "1px solid rgba(239,68,68,0.35)", color: T.dangerText, fontSize: 13, fontWeight: 700, cursor: "pointer" }}>
-                                Log out other devices
-                            </button>
-                        </div>
-                        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                            {sessions.map((s) => (
-                                <div key={s.id} style={{ padding: 12, borderRadius: 12, background: T.surface, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                                    <div><div style={{ fontSize: 13.5, fontWeight: 600 }}>{s.isCurrent ? "This device (Current)" : "Other active session"}</div><div style={{ fontSize: 12, color: T.muted }}>Started {new Date(s.createdAt).toLocaleString()} · Expires {new Date(s.expiresAt).toLocaleDateString()}</div></div>
-                                    <Pill label={s.isCurrent ? "Current" : "Active"} status="active" />
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            )}
+            </div>
         </div>
     )
 }
