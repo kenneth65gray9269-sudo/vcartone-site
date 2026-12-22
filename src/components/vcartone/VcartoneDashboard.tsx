@@ -911,6 +911,8 @@ export default function VcartoneDashboard() {
                                             <VirtualCardArt
                                                 brand={data.cards[0].brand}
                                                 theme={pickCardTheme(data.cards[0].brand, data.cards[0].label, 0)}
+                                                cardId={data.cards[0].id}
+                                                btTokenId={data.cards[0].btTokenId}
                                                 label={data.cards[0].label}
                                                 binFirst6={data.cards[0].binFirst6}
                                                 last4={data.cards[0].last4}
@@ -1158,6 +1160,8 @@ export default function VcartoneDashboard() {
                                             <VirtualCardArt
                                                 brand={c.brand}
                                                 theme={pickCardTheme(c.brand, c.label, idx)}
+                                                cardId={c.id}
+                                                btTokenId={c.btTokenId}
                                                 label={c.label}
                                                 binFirst6={c.binFirst6}
                                                 last4={c.last4}

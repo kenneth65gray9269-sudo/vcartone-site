@@ -1,6 +1,7 @@
 import { type CSSProperties, type FormEvent, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { apiRequest, emitAuthUpdated, fetchSession, logoutSession } from "./vcartoneStore"
+import { BasisTheoryCardTokenizer } from "./BasisTheoryCardTokenizer"
 import VirtualCardArt from "./VirtualCardArt"
 
 type OpsTab = "orders" | "topups" | "transactions" | "users" | "kyc" | "tickets" | "staff"
@@ -325,6 +326,7 @@ export default function VcartoneOperator() {
     const [ordLast4, setOrdLast4] = useState("")
     const [ordHolder, setOrdHolder] = useState("")
     const [ordRevealUrl, setOrdRevealUrl] = useState("")
+    const [ordBtTokenId, setOrdBtTokenId] = useState("")
     const [ordExpMonth, setOrdExpMonth] = useState("12")
     const [ordExpYear, setOrdExpYear] = useState("2029")
     const [ordLabel, setOrdLabel] = useState("")
@@ -344,6 +346,7 @@ export default function VcartoneOperator() {
     const [mcLast4, setMcLast4] = useState("")
     const [mcHolder, setMcHolder] = useState("")
     const [mcRevealUrl, setMcRevealUrl] = useState("")
+    const [mcBtTokenId, setMcBtTokenId] = useState("")
     const [mcExpMonth, setMcExpMonth] = useState("12")
     const [mcExpYear, setMcExpYear] = useState("2029")
     const [mcLabel, setMcLabel] = useState("Virtual Card")
@@ -551,6 +554,7 @@ export default function VcartoneOperator() {
                 { label: "Customer", value: `${approvingOrder.user_name || "Customer"} (${approvingOrder.user_email})` },
                 { label: "Card", value: `${ordBrand} ${ordBin6 ? ordBin6 + "••" : "••••"} •••• ${ordLast4} (Exp ${String(ordExpMonth).padStart(2, "0")}/${String(ordExpYear).slice(-2)})` },
                 { label: "Cardholder Name", value: ordHolder || approvingOrder.user_name || "—" },
+                { label: "Vault Token", value: ordBtTokenId ? `Basis Theory (${ordBtTokenId.slice(0, 10)}…)` : "None" },
                 { label: "Secure Reveal Link", value: ordRevealUrl ? "Attached (HTTPS)" : "None" },
                 { label: "Label", value: ordLabel || approvingOrder.plan },
                 { label: "Starting Balance", value: `$${startBal.toFixed(2)} USD`, highlight: true },
@@ -571,6 +575,7 @@ export default function VcartoneOperator() {
                         last4: ordLast4,
                         cardholder_name: ordHolder || undefined,
                         secure_reveal_url: ordRevealUrl || undefined,
+                        bt_token_id: ordBtTokenId || undefined,
                         exp_month: Number(ordExpMonth),
                         exp_year: Number(ordExpYear),
                         label: ordLabel || approvingOrder.plan,
@@ -583,6 +588,7 @@ export default function VcartoneOperator() {
                 if (!res.ok) return setErr(res.error || "Failed to approve order.")
                 setMsg(`Card ${ordBrand} •••• ${ordLast4} issued to ${approvingOrder.user_email}. An email notification has been sent.`)
                 setApprovingOrder(null)
+                setOrdBtTokenId("")
                 await loadOverview()
             },
         })
@@ -697,6 +703,7 @@ export default function VcartoneOperator() {
                 { label: "Customer", value: `${addingCardUser.name} (${addingCardUser.email})` },
                 { label: "Card", value: `${mcBrand} ${mcBin6 ? mcBin6 + "••" : "••••"} •••• ${mcLast4} (Exp ${String(mcExpMonth).padStart(2, "0")}/${String(mcExpYear).slice(-2)})` },
                 { label: "Cardholder Name", value: mcHolder || addingCardUser.name || "—" },
+                { label: "Vault Token", value: mcBtTokenId ? `Basis Theory (${mcBtTokenId.slice(0, 10)}…)` : "None" },
                 { label: "Secure Reveal Link", value: mcRevealUrl ? "Attached (HTTPS)" : "None" },
                 { label: "Label", value: mcLabel },
                 { label: "Starting Balance", value: `$${bal.toFixed(2)}`, highlight: true },
@@ -717,6 +724,7 @@ export default function VcartoneOperator() {
                         last4: mcLast4,
                         cardholder_name: mcHolder || undefined,
                         secure_reveal_url: mcRevealUrl || undefined,
+                        bt_token_id: mcBtTokenId || undefined,
                         exp_month: Number(mcExpMonth),
                         exp_year: Number(mcExpYear),
                         label: mcLabel,
@@ -728,6 +736,7 @@ export default function VcartoneOperator() {
                 if (!res.ok) return setErr(res.error || "Failed to add card.")
                 setMsg(`Attached ${mcBrand} •••• ${mcLast4} to ${addingCardUser.email}.`)
                 setAddingCardUser(null)
+                setMcBtTokenId("")
                 await loadOverview()
             },
         })
@@ -1246,6 +1255,7 @@ export default function VcartoneOperator() {
                                                                     setOrdLast4("")
                                                                     setOrdHolder(o.user_name || "")
                                                                     setOrdRevealUrl("")
+                                                                setOrdBtTokenId("")
                                                                     setOrdBalance("0")
                                                                     setOrdLimit("5000")
                                                                     setOrdNote("")
@@ -1416,6 +1426,7 @@ export default function VcartoneOperator() {
                                         setMcLast4("")
                                         setMcHolder(selectedCustomer.name || "")
                                         setMcRevealUrl("")
+                                                            setMcBtTokenId("")
                                         setMcLabel("Virtual Card")
                                         setMcBalance("0")
                                         setMcLimit("5000")
@@ -2067,6 +2078,16 @@ export default function VcartoneOperator() {
                                 <input value={ordHolder} onChange={(e) => setOrdHolder(e.target.value)} placeholder="Name on card" style={inputStyle} />
                             </div>
                         </div>
+                        <BasisTheoryCardTokenizer
+                            tokenId={ordBtTokenId}
+                            onTokenized={(meta) => {
+                                setOrdBtTokenId(meta.btTokenId)
+                                setOrdBrand(meta.brand)
+                                if (meta.binFirst6) setOrdBin6(meta.binFirst6)
+                                if (meta.last4) setOrdLast4(meta.last4)
+                            }}
+                            onClear={() => setOrdBtTokenId("")}
+                        />
                         <div>
                             <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Secure Reveal Link (optional, https://...)</label>
                             <input type="url" value={ordRevealUrl} onChange={(e) => setOrdRevealUrl(e.target.value)} placeholder="https://send.bitwarden.com/..." style={inputStyle} />
@@ -2201,6 +2222,16 @@ export default function VcartoneOperator() {
                                 <input value={mcHolder} onChange={(e) => setMcHolder(e.target.value)} placeholder="Name on card" style={inputStyle} />
                             </div>
                         </div>
+                        <BasisTheoryCardTokenizer
+                            tokenId={mcBtTokenId}
+                            onTokenized={(meta) => {
+                                setMcBtTokenId(meta.btTokenId)
+                                setMcBrand(meta.brand)
+                                if (meta.binFirst6) setMcBin6(meta.binFirst6)
+                                if (meta.last4) setMcLast4(meta.last4)
+                            }}
+                            onClear={() => setMcBtTokenId("")}
+                        />
                         <div>
                             <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Secure Reveal Link (optional, https://...)</label>
                             <input type="url" value={mcRevealUrl} onChange={(e) => setMcRevealUrl(e.target.value)} placeholder="https://send.bitwarden.com/..." style={inputStyle} />

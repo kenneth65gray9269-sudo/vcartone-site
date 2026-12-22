@@ -3,6 +3,8 @@ import { generateId } from "../../_lib/crypto"
 import { cleanText, errorResponse, jsonResponse, readJson } from "../../_lib/http"
 import type { AppContext } from "../../_lib/types"
 
+const BT_TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/
+
 export const onRequestPost = async (context: AppContext): Promise<Response> => {
     const { request, env } = context
     try {
@@ -19,6 +21,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         const binFirst6Raw = cleanText(body.bin_first6 ?? body.binFirst6, 32).replace(/\s+/g, "")
         const cardholderName = cleanText(body.cardholder_name ?? body.cardholderName, 80) || null
         const secureRevealRaw = cleanText(body.secure_reveal_url ?? body.secureRevealUrl, 500)
+        const btTokenRaw = cleanText(body.bt_token_id ?? body.btTokenId, 128)
         const expMonth = Number(body.exp_month ?? body.expMonth)
         const expYear = Number(body.exp_year ?? body.expYear)
         const label = cleanText(body.label, 80) || `${brand} Virtual`
@@ -27,7 +30,10 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         if (!userId) return errorResponse("Customer user_id is required.", 400)
         if (/[\d]{13,19}/.test(last4Input.replace(/[\s-]/g, "")) || /[\d]{13,19}/.test(binFirst6Raw) || /[\d]{13,19}/.test(label.replace(/[\s-]/g, ""))) {
-            return errorResponse("Never enter a full 13-19 digit card number. Use only first 6 digits (BIN), last 4 digits, and an HTTPS secure reveal link.", 400, "pan_rejected")
+            return errorResponse("Never enter a full 13-19 digit card number. Use Basis Theory tokenization, or only first 6 digits (BIN), last 4 digits, and an HTTPS secure reveal link.", 400, "pan_rejected")
+        }
+        if (btTokenRaw && !BT_TOKEN_RE.test(btTokenRaw)) {
+            return errorResponse("Invalid Basis Theory token ID format.", 400, "invalid_bt_token")
         }
         if (last4.length !== 4) return errorResponse("last4 must be exactly 4 digits (NOT CVV).", 400)
         if (binFirst6Raw && !/^\d{6}$/.test(binFirst6Raw)) return errorResponse("bin_first6 must be empty or exactly 6 digits.", 400)
@@ -57,8 +63,8 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         await env.DB
             .prepare(
-                `INSERT INTO cards (id, user_id, order_id, label, brand, bin_first6, last4, cardholder_name, secure_reveal_url, exp_month, exp_year, currency, status, balance_usd, spending_limit_usd, created_at, updated_at)
-                 VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'active', ?, ?, ?, ?)`
+                `INSERT INTO cards (id, user_id, order_id, label, brand, bin_first6, last4, cardholder_name, secure_reveal_url, bt_token_id, exp_month, exp_year, currency, status, balance_usd, spending_limit_usd, created_at, updated_at)
+                 VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'active', ?, ?, ?, ?)`
             )
             .bind(
                 cardId,
@@ -69,6 +75,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                 last4,
                 cardholderName,
                 secureRevealUrl,
+                btTokenRaw || null,
                 expMonth,
                 expYear,
                 Number(balanceUsd.toFixed(2)),
@@ -87,6 +94,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                     label,
                     brand,
                     last4,
+                    bt_token_id: btTokenRaw || null,
                     exp_month: expMonth,
                     exp_year: expYear,
                     status: "active",

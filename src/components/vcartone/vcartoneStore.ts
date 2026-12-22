@@ -53,6 +53,7 @@ export interface VCard {
     last4: string
     cardholderName?: string | null
     secureRevealUrl?: string | null
+    btTokenId?: string | null
     expMonth: number
     expYear: number
     currency: string

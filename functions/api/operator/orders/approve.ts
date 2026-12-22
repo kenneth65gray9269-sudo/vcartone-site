@@ -4,6 +4,8 @@ import { escapeHtml, renderBrandedEmail, renderPrimaryButton, renderSummaryTable
 import { cleanText, errorResponse, jsonResponse, readJson } from "../../_lib/http"
 import type { AppContext, OrderRow, UserRow } from "../../_lib/types"
 
+const BT_TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/
+
 export const onRequestPost = async (context: AppContext): Promise<Response> => {
     const { request, env } = context
     try {
@@ -19,6 +21,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         const binFirst6Raw = cleanText(body.bin_first6 ?? body.binFirst6, 32).replace(/\s+/g, "")
         const cardholderName = cleanText(body.cardholder_name ?? body.cardholderName, 80) || null
         const secureRevealRaw = cleanText(body.secure_reveal_url ?? body.secureRevealUrl, 500)
+        const btTokenRaw = cleanText(body.bt_token_id ?? body.btTokenId, 128)
         const expMonth = Number(body.exp_month)
         const expYear = Number(body.exp_year)
         const label = cleanText(body.label, 80)
@@ -29,7 +32,10 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         if (!orderId) return errorResponse("Missing order_id.", 400)
         if (!brand) return errorResponse("Brand must be Visa or Mastercard.", 400)
         if (/[\d]{13,19}/.test(last4Raw.replace(/[\s-]/g, "")) || /[\d]{13,19}/.test(binFirst6Raw) || /[\d]{13,19}/.test(label.replace(/[\s-]/g, ""))) {
-            return errorResponse("Never enter a full 13-19 digit card number. Use only first 6 digits (BIN), last 4 digits, and an HTTPS secure reveal link.", 400, "pan_rejected")
+            return errorResponse("Never enter a full 13-19 digit card number. Use Basis Theory tokenization, or only first 6 digits (BIN), last 4 digits, and an HTTPS secure reveal link.", 400, "pan_rejected")
+        }
+        if (btTokenRaw && !BT_TOKEN_RE.test(btTokenRaw)) {
+            return errorResponse("Invalid Basis Theory token ID format.", 400, "invalid_bt_token")
         }
         if (!/^\d{4}$/.test(last4Raw)) return errorResponse("last4 must be exactly 4 digits (NOT CVV).", 400)
         if (binFirst6Raw && !/^\d{6}$/.test(binFirst6Raw)) return errorResponse("bin_first6 must be empty or exactly 6 digits.", 400)
@@ -81,10 +87,10 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                 .bind(mergedNote || null, now, order.id),
             env.DB
                 .prepare(
-                    `INSERT INTO cards (id, user_id, order_id, label, brand, bin_first6, last4, cardholder_name, secure_reveal_url, exp_month, exp_year, currency, status, balance_usd, spending_limit_usd, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'active', ?, ?, ?, ?)`
+                    `INSERT INTO cards (id, user_id, order_id, label, brand, bin_first6, last4, cardholder_name, secure_reveal_url, bt_token_id, exp_month, exp_year, currency, status, balance_usd, spending_limit_usd, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'active', ?, ?, ?, ?)`
                 )
-                .bind(cardId, order.user_id, order.id, finalLabel, brand, binFirst6Raw || null, last4Raw, cardholderName, secureRevealUrl, expMonth, expYear, Number(initialBalance.toFixed(2)), Number(spendingLimit.toFixed(2)), now, now),
+                .bind(cardId, order.user_id, order.id, finalLabel, brand, binFirst6Raw || null, last4Raw, cardholderName, secureRevealUrl, btTokenRaw || null, expMonth, expYear, Number(initialBalance.toFixed(2)), Number(spendingLimit.toFixed(2)), now, now),
             env.DB
                 .prepare("UPDATE transactions SET status = 'completed' WHERE order_id = ? AND type = 'card_order'")
                 .bind(order.id),

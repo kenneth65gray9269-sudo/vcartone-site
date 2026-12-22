@@ -4,6 +4,7 @@ export interface Env {
     EMAIL_FROM?: string
     CONTACT_NOTIFY_TO?: string
     APP_ORIGIN?: string
+    BASIS_THEORY_PRIVATE_KEY?: string
 }
 
 export interface UserRow {
@@ -106,6 +107,7 @@ export interface CardRow {
     last4: string
     cardholder_name?: string | null
     secure_reveal_url?: string | null
+    bt_token_id?: string | null
     exp_month: number
     exp_year: number
     currency: string

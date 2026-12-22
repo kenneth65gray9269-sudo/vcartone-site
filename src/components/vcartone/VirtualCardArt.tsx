@@ -1,4 +1,6 @@
-import { type CSSProperties, useEffect, useState } from "react"
+import { type CSSProperties, useEffect, useRef, useState } from "react"
+import type { BasisTheorySDK, CardDisplayElement } from "@basis-theory/web-elements"
+import { createScopedBasisTheory } from "./basisTheory"
 
 export type VirtualCardTheme =
     | "crimson-lite"
@@ -26,6 +28,8 @@ export interface VirtualCardArtProps {
     expYear?: number | string
     cvv?: string
     holderLabel?: string
+    cardId?: string
+    btTokenId?: string | null
     secureRevealUrl?: string | null
     allowReveal?: boolean
     status?: string
@@ -618,6 +622,8 @@ export function VirtualCardArt({
     expYear,
     cvv = "•••",
     holderLabel = "VCARTONE MEMBER",
+    cardId,
+    btTokenId,
     secureRevealUrl,
     allowReveal = false,
     status,
@@ -633,6 +639,10 @@ export function VirtualCardArt({
     const [revealed, setRevealed] = useState(false)
     const [copiedLast4, setCopiedLast4] = useState(false)
     const [secondsLeft, setSecondsLeft] = useState(0)
+    const btContainerRef = useRef<HTMLDivElement | null>(null)
+    const [btLoading, setBtLoading] = useState(false)
+    const [btLoaded, setBtLoaded] = useState(false)
+    const [btError, setBtError] = useState("")
 
     const safeLast4 = (last4 || "0000").replace(/\D/g, "").slice(-4).padStart(4, "0")
     const safeBin = binFirst6 ? binFirst6.replace(/\D/g, "").slice(0, 6) : ""
@@ -657,6 +667,77 @@ export function VirtualCardArt({
         return () => window.clearInterval(interval)
     }, [revealed])
 
+    const useVaultReveal = Boolean(allowReveal && revealed && btTokenId && cardId)
+
+    useEffect(() => {
+        if (!useVaultReveal || !btTokenId || !cardId) {
+            setBtLoading(false)
+            setBtLoaded(false)
+            setBtError("")
+            return
+        }
+        let cancelled = false
+        let bt: BasisTheorySDK | null = null
+        let el: CardDisplayElement | null = null
+        let unsubChange: (() => void) | undefined
+        let unsubError: (() => void) | undefined
+
+        const mountReveal = async () => {
+            setBtLoading(true)
+            setBtLoaded(false)
+            setBtError("")
+            try {
+                bt = createScopedBasisTheory(`/api/cards/reveal-session?card_id=${encodeURIComponent(cardId)}`)
+                el = bt.createElement("cardDisplay", {
+                    tokenId: btTokenId,
+                    readOnly: true,
+                    layout: "inline",
+                    showToggle: false,
+                    allowClipboard: false,
+                    number: { display: "visible", label: false },
+                    expiration: { display: "visible", label: "EXP" },
+                    cvc: { display: "visible", label: "CVV" },
+                })
+                unsubChange = el.on("change", (event) => {
+                    if (cancelled) return
+                    const detail = event.detail as { loaded?: boolean }
+                    if (detail?.loaded) {
+                        setBtLoaded(true)
+                        setBtLoading(false)
+                    }
+                })
+                unsubError = el.on("error", (event) => {
+                    if (cancelled) return
+                    const detail = event.detail as { message?: string }
+                    setBtError(detail?.message || "Unable to load secure card details.")
+                    setBtLoading(false)
+                })
+                if (btContainerRef.current && !cancelled) {
+                    await el.mount(btContainerRef.current)
+                }
+            } catch {
+                if (!cancelled) {
+                    setBtError("Secure reveal is unavailable right now.")
+                    setBtLoading(false)
+                }
+            }
+        }
+
+        void mountReveal()
+
+        return () => {
+            cancelled = true
+            unsubChange?.()
+            unsubError?.()
+            try {
+                el?.unmount()
+            } catch {}
+            if (bt) {
+                void bt.destroy().catch(() => {})
+            }
+        }
+    }, [useVaultReveal, btTokenId, cardId])
+
     const displayNumber = revealed
         ? safeBin.length === 6
             ? `${safeBin.slice(0, 4)} ${safeBin.slice(4, 6)}•• •••• ${safeLast4}`
@@ -664,7 +745,7 @@ export function VirtualCardArt({
         : `•••• •••• •••• ${safeLast4}`
 
     const displayExp = allowReveal ? (revealed ? realExpText : "••/••") : realExpText
-    const displayCvv = allowReveal ? (revealed ? (revealHref ? "VIA LINK" : "ENCRYPTED") : "•••") : cvv
+    const displayCvv = allowReveal ? (revealed ? (useVaultReveal ? "VAULT" : revealHref ? "VIA LINK" : "ENCRYPTED") : "•••") : cvv
 
     const handleToggleReveal = (e: React.MouseEvent) => {
         e.preventDefault()
@@ -847,6 +928,32 @@ export function VirtualCardArt({
                         </button>
                     )}
                 </div>
+                {useVaultReveal && (
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            borderRadius: 10,
+                            padding: "6px 9px",
+                            background: "rgba(255, 255, 255, 0.94)",
+                            border: "1px solid rgba(255, 255, 255, 0.65)",
+                            color: "#0F172A",
+                            boxShadow: "0 6px 18px rgba(0, 0, 0, 0.25)",
+                            minHeight: 34,
+                        }}
+                    >
+                        {btLoading && !btLoaded && !btError && (
+                            <div style={{ fontSize: 10.5, fontWeight: 600, color: "#475569" }}>
+                                Decrypting securely via Basis Theory…
+                            </div>
+                        )}
+                        {btError && (
+                            <div style={{ fontSize: 10.5, fontWeight: 600, color: "#B91C1C" }}>
+                                {btError}
+                            </div>
+                        )}
+                        <div ref={btContainerRef} style={{ display: btError ? "none" : "block" }} />
+                    </div>
+                )}
                 {allowReveal && revealed && revealHref && (
                     <a
                         href={revealHref}
