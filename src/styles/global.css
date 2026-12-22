@@ -290,3 +290,30 @@ a {
   user-select: none;
   margin-top: 24px;
 }
+
+/* Virtual Card Art hover tilt & glossy sheen */
+.vc-vcard {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+  will-change: transform;
+}
+.vc-vcard:hover {
+  transform: perspective(900px) rotateX(2.5deg) rotateY(-3.5deg) translateY(-4px);
+}
+.vc-vcard-shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.14) 44%,
+    rgba(255, 255, 255, 0.03) 56%,
+    transparent 75%
+  );
+  transform: translateX(-110%);
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.vc-vcard:hover .vc-vcard-shine {
+  transform: translateX(110%);
+}

@@ -11,6 +11,7 @@ import {
     type VTransaction,
     type VUser,
 } from "./vcartoneStore"
+import VirtualCardArt, { type VirtualCardTheme } from "./VirtualCardArt"
 
 type TabKey = "overview" | "transactions" | "orders" | "cards" | "kyc" | "tickets" | "security"
 
@@ -56,6 +57,16 @@ function badgeColor(status: string): { bg: string; color: string } {
         return { bg: T.dangerBg, color: T.dangerText }
     }
     return { bg: "rgba(97,141,237,0.16)", color: T.iceBlue }
+}
+
+function pickCardTheme(brand: "Visa" | "Mastercard", label: string, index: number): VirtualCardTheme {
+    const l = label.toLowerCase()
+    if (l.includes("lite") || l.includes("basic") || l.includes("crimson")) return "crimson-lite"
+    if (l.includes("obsidian") || l.includes("pro") || l.includes("metal") || l.includes("vip")) return "obsidian-pro"
+    if (l.includes("emerald") || l.includes("global") || l.includes("travel")) return "emerald-global"
+    if (l.includes("premium") || l.includes("plus") || l.includes("indigo")) return "indigo-premium"
+    if (brand === "Mastercard") return index % 2 === 0 ? "obsidian-pro" : "emerald-global"
+    return index % 2 === 0 ? "indigo-premium" : "crimson-lite"
 }
 
 function Pill({ label, status }: { label: string; status: string }) {
@@ -410,6 +421,63 @@ export default function VcartoneDashboard() {
                         )}
                     </div>
 
+                    {/* Card Preview Strip in Overview */}
+                    <div style={{ ...cardBox, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, alignItems: "center" }}>
+                        <div style={{ maxWidth: 360, width: "100%" }}>
+                            {data.cards.length > 0 ? (
+                                <VirtualCardArt
+                                    brand={data.cards[0].brand}
+                                    theme={pickCardTheme(data.cards[0].brand, data.cards[0].label, 0)}
+                                    label={data.cards[0].label}
+                                    last4={data.cards[0].last4}
+                                    expMonth={data.cards[0].expMonth}
+                                    expYear={data.cards[0].expYear}
+                                    holderLabel={user.name}
+                                    status={data.cards[0].status.toUpperCase()}
+                                    tierBadge="VIRTUAL"
+                                    balanceLabel={`$${data.cards[0].spendingLimitUsd.toLocaleString()} limit`}
+                                    compact
+                                />
+                            ) : (
+                                <VirtualCardArt
+                                    brand="Visa"
+                                    theme={kyc.tier >= 1 ? "indigo-premium" : "crimson-lite"}
+                                    label={kyc.tier >= 1 ? "Premium Preview" : "Lite Preview"}
+                                    last4="0000"
+                                    holderLabel="ILLUSTRATIVE PREVIEW"
+                                    status={kyc.tier >= 1 ? "KYC REQUIRED" : "NO KYC"}
+                                    tierBadge="VIRTUAL"
+                                    faded
+                                    compact
+                                />
+                            )}
+                        </div>
+                        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                            <div style={{ fontSize: 12, fontWeight: 700, color: T.lime, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                                {data.cards.length > 0 ? "Primary Virtual Card" : "Ready for Your First Card"}
+                            </div>
+                            <h2 style={{ margin: 0, fontSize: 20 }}>
+                                {data.cards.length > 0 ? data.cards[0].label : "No active card issued yet"}
+                            </h2>
+                            <p style={{ margin: 0, fontSize: 13.5, color: T.muted, lineHeight: 1.55 }}>
+                                {data.cards.length > 0
+                                    ? `Masked ${data.cards[0].brand} ending in ${data.cards[0].last4} with a $${data.cards[0].spendingLimitUsd.toLocaleString()} spending limit.`
+                                    : "Choose a Visa or Mastercard virtual card design on the Pricing page. After we verify your crypto payment, your issued card summary will appear here."}
+                            </p>
+                            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 4 }}>
+                                {data.cards.length > 0 ? (
+                                    <button type="button" onClick={() => selectTab("cards")} style={{ padding: "9px 16px", borderRadius: 999, border: "none", background: T.blue, color: T.white, fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: T.font }}>
+                                        Manage My Cards →
+                                    </button>
+                                ) : (
+                                    <a href="/pricing" style={{ textDecoration: "none", padding: "9px 18px", borderRadius: 999, background: T.lime, color: T.textDark, fontSize: 13, fontWeight: 700 }}>
+                                        Order Your First Card →
+                                    </a>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+
                     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 14 }}>
                         <div style={cardBox}>
                             <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 12 }}>
@@ -518,24 +586,53 @@ export default function VcartoneDashboard() {
             {/* CARDS */}
             {tab === "cards" && (
                 <div style={cardBox}>
-                    <h2 style={{ margin: "0 0 14px", fontSize: 20 }}>My Cards</h2>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
+                        <h2 style={{ margin: 0, fontSize: 20 }}>My Cards</h2>
+                        <a href="/pricing" style={{ textDecoration: "none", padding: "9px 16px", borderRadius: 999, background: T.blue, color: T.white, fontSize: 13.5, fontWeight: 700 }}>+ Order Card</a>
+                    </div>
                     {data.cards.length === 0 ? (
-                        <div style={{ padding: 32, textAlign: "center", background: T.surface, borderRadius: 14, color: T.muted }}>
-                            <p style={{ margin: "0 0 14px", fontSize: 14.5 }}>No cards issued yet. After you submit a card order and we verify your crypto payment, your masked card summary will appear here.</p>
-                            <a href="/pricing" style={{ display: "inline-block", textDecoration: "none", padding: "10px 18px", borderRadius: 999, background: T.lime, color: T.textDark, fontSize: 13.5, fontWeight: 700 }}>Browse Card Plans</a>
+                        <div style={{ padding: "32px 20px", textAlign: "center", background: T.surface, borderRadius: 18, border: `1px solid ${T.border}`, color: T.muted, display: "flex", flexDirection: "column", alignItems: "center", gap: 18 }}>
+                            <div style={{ maxWidth: 340, width: "100%" }}>
+                                <VirtualCardArt
+                                    brand="Visa"
+                                    theme="indigo-premium"
+                                    label="Vcartone Virtual"
+                                    last4="0000"
+                                    holderLabel="ILLUSTRATIVE PREVIEW"
+                                    status="PREVIEW"
+                                    tierBadge="VIRTUAL"
+                                    faded
+                                />
+                            </div>
+                            <div style={{ maxWidth: 460 }}>
+                                <div style={{ fontSize: 16, fontWeight: 700, color: T.white, marginBottom: 6 }}>No cards issued yet</div>
+                                <p style={{ margin: "0 0 16px", fontSize: 14, lineHeight: 1.55 }}>
+                                    After you submit a card order and we verify your crypto payment, your issued masked card summary will appear here.
+                                </p>
+                                <a href="/pricing" style={{ display: "inline-block", textDecoration: "none", padding: "11px 22px", borderRadius: 999, background: T.lime, color: T.textDark, fontSize: 13.5, fontWeight: 700 }}>
+                                    Order Your First Card
+                                </a>
+                            </div>
                         </div>
                     ) : (
-                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 14 }}>
-                            {data.cards.map((c) => (
-                                <div key={c.id} style={{ padding: 20, borderRadius: 18, background: "linear-gradient(135deg, #19243A, #0E1320)", border: `1px solid ${T.border}`, display: "flex", flexDirection: "column", gap: 12 }}>
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                                        <span style={{ fontWeight: 700 }}>{c.label}</span>
-                                        <Pill label={c.status} status={c.status} />
-                                    </div>
-                                    <div style={{ fontFamily: "monospace", fontSize: 20, letterSpacing: 2 }}>•••• •••• •••• {c.last4}</div>
-                                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, color: T.muted }}>
-                                        <span>{c.brand} · EXP {String(c.expMonth).padStart(2, "0")}/{String(c.expYear).slice(-2)}</span>
-                                        <span>Limit: ${c.spendingLimitUsd.toLocaleString()}</span>
+                        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))", gap: 18 }}>
+                            {data.cards.map((c, idx) => (
+                                <div key={c.id} style={{ display: "flex", flexDirection: "column", gap: 12, padding: 14, borderRadius: 22, background: T.surface, border: `1px solid ${T.border}` }}>
+                                    <VirtualCardArt
+                                        brand={c.brand}
+                                        theme={pickCardTheme(c.brand, c.label, idx)}
+                                        label={c.label}
+                                        last4={c.last4}
+                                        expMonth={c.expMonth}
+                                        expYear={c.expYear}
+                                        holderLabel={user.name}
+                                        status={c.status.toUpperCase()}
+                                        tierBadge="VIRTUAL"
+                                        compact
+                                    />
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "2px 6px", fontSize: 13, color: T.muted, gap: 8 }}>
+                                        <span>{c.brand} · {c.currency}</span>
+                                        <span style={{ color: T.white, fontWeight: 700 }}>Limit: ${c.spendingLimitUsd.toLocaleString()}</span>
                                     </div>
                                 </div>
                             ))}

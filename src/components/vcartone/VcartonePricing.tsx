@@ -1,6 +1,7 @@
 import { type CSSProperties, type FormEvent, useEffect, useState } from "react"
 import QRCode from "qrcode"
 import { apiRequest, fetchSession, type VOrder, type VUser } from "./vcartoneStore"
+import VirtualCardArt, { SupportedMerchantsStrip } from "./VirtualCardArt"
 
 type CardCategory = "All" | "Virtual" | "Physical & Metal" | "Business & VIP"
 
@@ -198,6 +199,7 @@ const THEME = {
 
 export default function VcartonePricing({ style }: { style?: CSSProperties }) {
     const [category, setCategory] = useState<CardCategory>("All")
+    const [showcaseTier, setShowcaseTier] = useState<"lite" | "premium">("lite")
     const [user, setUser] = useState<VUser | null>(null)
     const [selectedPlan, setSelectedPlan] = useState<CardPlan | null>(null)
     const [selectedNet, setSelectedNet] = useState<CryptoNetwork>(CRYPTO_NETWORKS[0])
@@ -288,8 +290,198 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
         setSubmittedOrder(res.data.order)
     }
 
+    const litePlan = PLANS.find((p) => p.id === "virtual_basic") || PLANS[0]
+    const premiumPlan = PLANS.find((p) => p.id === "vcartone_plus") || PLANS[3]
+
     return (
         <div style={{ fontFamily: THEME.font, color: THEME.white, ...style }}>
+            {/* Lite vs Premium Virtual Card Showcase */}
+            <div
+                style={{
+                    background: "linear-gradient(180deg, rgba(17, 22, 32, 0.96), rgba(10, 12, 18, 0.98))",
+                    border: `1px solid ${THEME.border}`,
+                    borderRadius: 26,
+                    padding: "clamp(20px, 4vw, 34px)",
+                    marginBottom: 38,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 26,
+                }}
+            >
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}>
+                    <div
+                        role="tablist"
+                        aria-label="Card tier switcher"
+                        style={{
+                            display: "inline-flex",
+                            padding: 4,
+                            borderRadius: 999,
+                            background: "rgba(255, 255, 255, 0.05)",
+                            border: `1px solid ${THEME.border}`,
+                            gap: 4,
+                        }}
+                    >
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={showcaseTier === "lite"}
+                            onClick={() => setShowcaseTier("lite")}
+                            style={{
+                                padding: "9px 20px",
+                                borderRadius: 999,
+                                border: "none",
+                                cursor: "pointer",
+                                fontFamily: THEME.font,
+                                fontSize: 13.5,
+                                fontWeight: 700,
+                                background: showcaseTier === "lite" ? THEME.blue : "transparent",
+                                color: showcaseTier === "lite" ? THEME.white : THEME.muted,
+                                transition: "all 0.2s ease",
+                            }}
+                        >
+                            Lite Card · NO KYC
+                        </button>
+                        <button
+                            type="button"
+                            role="tab"
+                            aria-selected={showcaseTier === "premium"}
+                            onClick={() => setShowcaseTier("premium")}
+                            style={{
+                                padding: "9px 20px",
+                                borderRadius: 999,
+                                border: "none",
+                                cursor: "pointer",
+                                fontFamily: THEME.font,
+                                fontSize: 13.5,
+                                fontWeight: 700,
+                                background: showcaseTier === "premium" ? THEME.blue : "transparent",
+                                color: showcaseTier === "premium" ? THEME.white : THEME.muted,
+                                transition: "all 0.2s ease",
+                            }}
+                        >
+                            Premium Card · KYC REQUIRED
+                        </button>
+                    </div>
+                    <div style={{ fontSize: 13, color: THEME.muted, maxWidth: 580 }}>
+                        {showcaseTier === "lite"
+                            ? "Illustrative previews — Tier 0 allows orders up to $250/order ($500 per 30 days) with email verification."
+                            : "Illustrative previews — Tier 1 (manual KYC review) unlocks orders up to $2,500/order ($10,000 per 30 days) with lower top-up & FX fees."}
+                    </div>
+                </div>
+
+                {/* Visa & Mastercard Visual Showcase Grid */}
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 20 }}>
+                    {showcaseTier === "lite" ? (
+                        <>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                                <VirtualCardArt
+                                    brand="Visa"
+                                    theme="crimson-lite"
+                                    label="Lite Virtual"
+                                    tierBadge="VIRTUAL"
+                                    status="NO KYC"
+                                    last4="0000"
+                                    holderLabel="CARD PREVIEW"
+                                />
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px", gap: 8 }}>
+                                    <div>
+                                        <div style={{ fontSize: 14, fontWeight: 700 }}>Crimson Lite Visa</div>
+                                        <div style={{ fontSize: 12, color: THEME.muted }}>Tier 0 · From {litePlan.priceLabel}</div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => openCheckout(litePlan)}
+                                        style={{ padding: "7px 14px", borderRadius: 999, border: "none", background: THEME.lime, color: THEME.textDark, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: THEME.font }}
+                                    >
+                                        Select
+                                    </button>
+                                </div>
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                                <VirtualCardArt
+                                    brand="Mastercard"
+                                    theme="emerald-global"
+                                    label="Global Virtual"
+                                    tierBadge="VIRTUAL"
+                                    status="NO KYC"
+                                    last4="0000"
+                                    holderLabel="CARD PREVIEW"
+                                />
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px", gap: 8 }}>
+                                    <div>
+                                        <div style={{ fontSize: 14, fontWeight: 700 }}>Emerald Global Mastercard</div>
+                                        <div style={{ fontSize: 12, color: THEME.muted }}>Tier 0 · From $25</div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => openCheckout(PLANS.find((p) => p.id === "virtual_ai_ads") || litePlan)}
+                                        style={{ padding: "7px 14px", borderRadius: 999, border: "none", background: "rgba(255,255,255,0.10)", color: THEME.white, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: THEME.font }}
+                                    >
+                                        Select
+                                    </button>
+                                </div>
+                            </div>
+                        </>
+                    ) : (
+                        <>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                                <VirtualCardArt
+                                    brand="Visa"
+                                    theme="indigo-premium"
+                                    label="Premium Virtual"
+                                    tierBadge="VIRTUAL"
+                                    status="KYC REQUIRED"
+                                    last4="0000"
+                                    holderLabel="CARD PREVIEW"
+                                />
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px", gap: 8 }}>
+                                    <div>
+                                        <div style={{ fontSize: 14, fontWeight: 700 }}>Indigo Premium Visa</div>
+                                        <div style={{ fontSize: 12, color: THEME.muted }}>Tier 1 · From {premiumPlan.priceLabel}</div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => openCheckout(premiumPlan)}
+                                        style={{ padding: "7px 14px", borderRadius: 999, border: "none", background: THEME.lime, color: THEME.textDark, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: THEME.font }}
+                                    >
+                                        Select
+                                    </button>
+                                </div>
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                                <VirtualCardArt
+                                    brand="Mastercard"
+                                    theme="obsidian-pro"
+                                    label="Pro Mastercard"
+                                    tierBadge="VIRTUAL"
+                                    status="KYC REQUIRED"
+                                    last4="0000"
+                                    holderLabel="CARD PREVIEW"
+                                />
+                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px", gap: 8 }}>
+                                    <div>
+                                        <div style={{ fontSize: 14, fontWeight: 700 }}>Obsidian Pro Mastercard</div>
+                                        <div style={{ fontSize: 12, color: THEME.muted }}>Tier 1 · Higher Limits</div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => openCheckout(PLANS.find((p) => p.id === "virtual_travel_pro") || premiumPlan)}
+                                        style={{ padding: "7px 14px", borderRadius: 999, border: "none", background: "rgba(255,255,255,0.10)", color: THEME.white, fontSize: 12.5, fontWeight: 700, cursor: "pointer", fontFamily: THEME.font }}
+                                    >
+                                        Select
+                                    </button>
+                                </div>
+                            </div>
+                        </>
+                    )}
+                </div>
+
+                {/* Supported Merchants Strip */}
+                <div style={{ borderTop: `1px solid ${THEME.border}`, paddingTop: 20 }}>
+                    <SupportedMerchantsStrip label="Accepted worldwide at popular online platforms" />
+                </div>
+            </div>
+
             {/* Category Filter */}
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 10, marginBottom: 32 }}>
                 {CATEGORIES.map((cat) => {
