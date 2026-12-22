@@ -1,7 +1,7 @@
 import { type CSSProperties, type FormEvent, useEffect, useState } from "react"
 import QRCode from "qrcode"
 import { apiRequest, fetchSession, type VOrder, type VUser } from "./vcartoneStore"
-import VirtualCardArt, { SupportedMerchantsStrip } from "./VirtualCardArt"
+import VirtualCardArt, { SupportedMerchantsStrip, type VirtualCardBrand, type VirtualCardTheme } from "./VirtualCardArt"
 
 type CardCategory = "All" | "Virtual" | "Physical & Metal" | "Business & VIP"
 
@@ -195,6 +195,117 @@ const THEME = {
     warnBg: "rgba(245, 158, 11, 0.12)",
     warnBorder: "rgba(245, 158, 11, 0.35)",
     font: '"Satoshi", "Inter", -apple-system, BlinkMacSystemFont, sans-serif',
+}
+
+
+interface PlanVisual {
+    theme: VirtualCardTheme
+    brand: VirtualCardBrand
+    cardLabel: string
+    tierBadge: string
+    holderLabel: string
+    cardStyle: CSSProperties
+    badgeStyle: CSSProperties
+    buttonStyle: CSSProperties
+}
+
+const PLAN_VISUALS: Record<string, PlanVisual> = {
+    virtual_basic: {
+        theme: "basic-starter",
+        brand: "Visa",
+        cardLabel: "Basic Virtual",
+        tierBadge: "VIRTUAL",
+        holderLabel: "STARTER MEMBER",
+        cardStyle: { background: "#111620", border: "1px solid rgba(255,255,255,0.10)" },
+        badgeStyle: { background: "rgba(255,255,255,0.08)", color: "#E2E8F0" },
+        buttonStyle: { background: "#1E6BF1", color: "#FFFFFF" },
+    },
+    virtual_ai_ads: {
+        theme: "ai-cobalt",
+        brand: "Visa",
+        cardLabel: "AI & Ads Virtual",
+        tierBadge: "VIRTUAL",
+        holderLabel: "AI & CLOUD MEMBER",
+        cardStyle: { background: "linear-gradient(180deg, rgba(30,107,241,0.14), #111620)", border: "1px solid rgba(96,165,250,0.32)" },
+        badgeStyle: { background: "rgba(30,107,241,0.24)", color: "#BFDBFE" },
+        buttonStyle: { background: "#1E6BF1", color: "#FFFFFF" },
+    },
+    virtual_travel_pro: {
+        theme: "travel-emerald",
+        brand: "Mastercard",
+        cardLabel: "Travel Pro",
+        tierBadge: "VIRTUAL",
+        holderLabel: "GLOBAL TRAVELER",
+        cardStyle: { background: "linear-gradient(180deg, rgba(16,185,129,0.12), #111620)", border: "1px solid rgba(110,231,183,0.28)" },
+        badgeStyle: { background: "rgba(16,185,129,0.22)", color: "#A7F3D0" },
+        buttonStyle: { background: "#0D7A66", color: "#FFFFFF" },
+    },
+    vcartone_plus: {
+        theme: "plus-indigo",
+        brand: "Visa",
+        cardLabel: "Vcartone Plus",
+        tierBadge: "PLUS VIRTUAL",
+        holderLabel: "PLUS MEMBER",
+        cardStyle: {
+            background: "linear-gradient(180deg, rgba(79,70,229,0.22), #101524)",
+            border: "1px solid rgba(129,140,248,0.62)",
+            boxShadow: "0 18px 42px -18px rgba(79,70,229,0.45)",
+        },
+        badgeStyle: { background: "#1E6BF1", color: "#FFFFFF" },
+        buttonStyle: { background: "linear-gradient(135deg, #2563EB, #4F46E5)", color: "#FFFFFF" },
+    },
+    physical_standard: {
+        theme: "physical-silver",
+        brand: "Mastercard",
+        cardLabel: "Standard Physical",
+        tierBadge: "PHYSICAL",
+        holderLabel: "CARD MEMBER",
+        cardStyle: { background: "linear-gradient(180deg, rgba(203,213,225,0.12), #111620)", border: "1px solid rgba(203,213,225,0.32)" },
+        badgeStyle: { background: "rgba(226,232,240,0.16)", color: "#E2E8F0" },
+        buttonStyle: { background: "#E2E8F0", color: "#0F172A" },
+    },
+    physical_metal: {
+        theme: "titanium-metal",
+        brand: "Visa",
+        cardLabel: "Titanium Metal",
+        tierBadge: "METAL",
+        holderLabel: "TITANIUM MEMBER",
+        cardStyle: {
+            background: "linear-gradient(180deg, rgba(148,163,184,0.16), #0D1016)",
+            border: "1px solid rgba(226,232,240,0.42)",
+            boxShadow: "0 18px 40px -20px rgba(148,163,184,0.35)",
+        },
+        badgeStyle: { background: "rgba(226,232,240,0.20)", color: "#F8FAFC" },
+        buttonStyle: { background: "linear-gradient(135deg, #CBD5E1, #94A3B8)", color: "#0F172A" },
+    },
+    corporate_business: {
+        theme: "corporate-sapphire",
+        brand: "Mastercard",
+        cardLabel: "Corporate Expense",
+        tierBadge: "BUSINESS",
+        holderLabel: "CORPORATE TEAM",
+        cardStyle: {
+            background: "linear-gradient(180deg, rgba(16,42,92,0.45), #090E1A)",
+            border: "1px solid rgba(224,192,122,0.42)",
+            boxShadow: "0 18px 42px -20px rgba(16,42,92,0.65)",
+        },
+        badgeStyle: { background: "rgba(224,192,122,0.18)", color: "#F3D999" },
+        buttonStyle: { background: "linear-gradient(135deg, #D4AF37, #B8902E)", color: "#0B0D12" },
+    },
+    black_elite_vip: {
+        theme: "vip-black-gold",
+        brand: "Visa",
+        cardLabel: "Black Elite",
+        tierBadge: "PRIVATE VIP",
+        holderLabel: "ELITE MEMBER",
+        cardStyle: {
+            background: "linear-gradient(180deg, rgba(24,22,18,0.98), #070706)",
+            border: "1px solid rgba(222,184,96,0.65)",
+            boxShadow: "0 22px 52px -18px rgba(0,0,0,0.9), 0 0 22px -10px rgba(212,175,55,0.28)",
+        },
+        badgeStyle: { background: "rgba(212,175,55,0.20)", color: "#F7E1A0", border: "1px solid rgba(234,193,98,0.45)" },
+        buttonStyle: { background: "linear-gradient(135deg, #F2D17B, #C89B2C)", color: "#090806" },
+    },
 }
 
 export default function VcartonePricing({ style }: { style?: CSSProperties }) {
@@ -509,74 +620,109 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                 })}
             </div>
 
-            {/* Cards Grid */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: 20 }}>
-                {visiblePlans.map((plan) => (
-                    <div
-                        key={plan.id}
-                        style={{
-                            background: plan.highlight ? "linear-gradient(180deg, rgba(56,113,235,0.22), #111620)" : THEME.ink2,
-                            border: plan.highlight ? `1px solid ${THEME.lime}` : `1px solid ${THEME.border}`,
-                            borderRadius: 22,
-                            padding: 24,
-                            display: "flex",
-                            flexDirection: "column",
-                            gap: 14,
-                        }}
-                    >
-                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                            <span style={{ fontSize: 12, fontWeight: 700, color: THEME.iceBlue, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-                                {plan.category}
-                            </span>
-                            {plan.badge && (
-                                <span
-                                    style={{
-                                        padding: "3px 10px",
-                                        borderRadius: 999,
-                                        background: plan.highlight ? THEME.lime : "rgba(56,113,235,0.24)",
-                                        color: plan.highlight ? THEME.textDark : THEME.iceBlue,
-                                        fontSize: 11,
-                                        fontWeight: 800,
-                                    }}
-                                >
-                                    {plan.badge}
-                                </span>
-                            )}
-                        </div>
-                        <div>
-                            <h3 style={{ margin: "0 0 6px", fontSize: 21, letterSpacing: "-0.02em" }}>{plan.name}</h3>
-                            <p style={{ margin: 0, fontSize: 13.5, color: THEME.muted, lineHeight: 1.5 }}>{plan.tagline}</p>
-                        </div>
-                        <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-                            <span style={{ fontSize: 38, fontWeight: 700, letterSpacing: "-0.03em" }}>{plan.priceLabel}</span>
-                            <span style={{ fontSize: 13, color: THEME.muted }}>{plan.billingCycle}</span>
-                        </div>
-                        <ul style={{ margin: 0, paddingLeft: 18, color: "#CBD5E1", fontSize: 13.5, lineHeight: 1.7 }}>
-                            {plan.features.map((f) => (
-                                <li key={f}>{f}</li>
-                            ))}
-                        </ul>
-                        <button
-                            type="button"
-                            onClick={() => openCheckout(plan)}
+            {/* Cards Grid — Progressive Price-Tier Visual Designs */}
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(275px, 1fr))", gap: 22, alignItems: "stretch" }}>
+                {visiblePlans.map((plan) => {
+                    const visual = PLAN_VISUALS[plan.id] || PLAN_VISUALS.virtual_basic
+                    const isVip = plan.id === "black_elite_vip"
+                    return (
+                        <div
+                            key={plan.id}
                             style={{
-                                marginTop: "auto",
-                                width: "100%",
-                                padding: "13px 18px",
-                                borderRadius: 999,
-                                border: "none",
-                                background: plan.highlight ? THEME.lime : THEME.blue,
-                                color: plan.highlight ? THEME.textDark : THEME.white,
-                                fontSize: 14.5,
-                                fontWeight: 700,
-                                cursor: "pointer",
-                                fontFamily: THEME.font,
+                                ...visual.cardStyle,
+                                borderRadius: 24,
+                                padding: 20,
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: 15,
+                                height: "100%",
+                                boxSizing: "border-box",
                             }}
                         >
-                            Order {plan.priceLabel} Card
-                        </button>
-                    </div>
-                ))}
+                            {/* Embedded Unique Tier Card Artwork */}
+                            <VirtualCardArt
+                                brand={visual.brand}
+                                theme={visual.theme}
+                                label={visual.cardLabel}
+                                tierBadge={visual.tierBadge}
+                                holderLabel={visual.holderLabel}
+                                last4="0000"
+                                compact
+                            />
+
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                                <span
+                                    style={{
+                                        fontSize: 11.5,
+                                        fontWeight: 700,
+                                        color: isVip ? "#E8CF92" : THEME.iceBlue,
+                                        textTransform: "uppercase",
+                                        letterSpacing: "0.07em",
+                                    }}
+                                >
+                                    {plan.category}
+                                </span>
+                                {plan.badge && (
+                                    <span
+                                        style={{
+                                            padding: "3px 10px",
+                                            borderRadius: 999,
+                                            fontSize: 11,
+                                            fontWeight: 800,
+                                            letterSpacing: "0.02em",
+                                            ...visual.badgeStyle,
+                                        }}
+                                    >
+                                        {plan.badge}
+                                    </span>
+                                )}
+                            </div>
+                            <div>
+                                <h3 style={{ margin: "0 0 6px", fontSize: 20, letterSpacing: "-0.02em", color: isVip ? "#F7E1A0" : THEME.white }}>
+                                    {plan.name}
+                                </h3>
+                                <p style={{ margin: 0, fontSize: 13.5, color: THEME.muted, lineHeight: 1.5 }}>{plan.tagline}</p>
+                            </div>
+                            <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                                <span
+                                    style={{
+                                        fontSize: 36,
+                                        fontWeight: 700,
+                                        letterSpacing: "-0.03em",
+                                        color: isVip ? "#F7E1A0" : THEME.white,
+                                        fontVariantNumeric: "tabular-nums",
+                                    }}
+                                >
+                                    {plan.priceLabel}
+                                </span>
+                                <span style={{ fontSize: 12.5, color: THEME.muted }}>{plan.billingCycle}</span>
+                            </div>
+                            <ul style={{ margin: 0, paddingLeft: 18, color: "#CBD5E1", fontSize: 13.5, lineHeight: 1.65 }}>
+                                {plan.features.map((f) => (
+                                    <li key={f}>{f}</li>
+                                ))}
+                            </ul>
+                            <button
+                                type="button"
+                                onClick={() => openCheckout(plan)}
+                                style={{
+                                    marginTop: "auto",
+                                    width: "100%",
+                                    padding: "13px 18px",
+                                    borderRadius: 999,
+                                    border: "none",
+                                    fontSize: 14.5,
+                                    fontWeight: 700,
+                                    cursor: "pointer",
+                                    fontFamily: THEME.font,
+                                    ...visual.buttonStyle,
+                                }}
+                            >
+                                Order {plan.priceLabel} Card
+                            </button>
+                        </div>
+                    )
+                })}
             </div>
 
             {/* Checkout Modal */}

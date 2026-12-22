@@ -395,3 +395,16 @@ a {
     grid-template-columns: 1fr;
   }
 }
+
+.vc-vcard-shine-gold {
+  background: linear-gradient(
+    115deg,
+    transparent 18%,
+    rgba(245, 215, 132, 0.28) 44%,
+    rgba(255, 240, 190, 0.14) 52%,
+    transparent 76%
+  );
+}
+.vc-vcard-gold:hover {
+  box-shadow: 0 28px 58px -16px rgba(0, 0, 0, 0.95), 0 0 24px -6px rgba(212, 175, 55, 0.35), inset 0 1px 0 rgba(245, 215, 132, 0.45) !important;
+}
