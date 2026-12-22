@@ -1,0 +1,16 @@
+name = "vcartone-site"
+compatibility_date = "2026-12-01"
+pages_build_output_dir = "dist"
+
+# Bind your Cloudflare D1 database after running:
+#   npx wrangler d1 create vcartone-db
+# Replace database_id below with the ID returned by Wrangler.
+[[d1_databases]]
+binding = "DB"
+database_name = "vcartone-db"
+database_id = "693b5a61-40f1-4cf1-997c-dff334688f45"
+
+[vars]
+EMAIL_FROM = "Vcartone <info@vcartone.com>"
+CONTACT_NOTIFY_TO = "info@vcartone.com"
+APP_ORIGIN = "https://vcartone.com"
