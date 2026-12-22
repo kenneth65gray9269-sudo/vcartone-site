@@ -321,7 +321,10 @@ export default function VcartoneOperator() {
     // Order approval modal
     const [approvingOrder, setApprovingOrder] = useState<OpsOrder | null>(null)
     const [ordBrand, setOrdBrand] = useState<"Visa" | "Mastercard">("Visa")
+    const [ordBin6, setOrdBin6] = useState("")
     const [ordLast4, setOrdLast4] = useState("")
+    const [ordHolder, setOrdHolder] = useState("")
+    const [ordRevealUrl, setOrdRevealUrl] = useState("")
     const [ordExpMonth, setOrdExpMonth] = useState("12")
     const [ordExpYear, setOrdExpYear] = useState("2029")
     const [ordLabel, setOrdLabel] = useState("")
@@ -337,7 +340,10 @@ export default function VcartoneOperator() {
     // Manual Add Card modal
     const [addingCardUser, setAddingCardUser] = useState<OpsUser | null>(null)
     const [mcBrand, setMcBrand] = useState<"Visa" | "Mastercard">("Visa")
+    const [mcBin6, setMcBin6] = useState("")
     const [mcLast4, setMcLast4] = useState("")
+    const [mcHolder, setMcHolder] = useState("")
+    const [mcRevealUrl, setMcRevealUrl] = useState("")
     const [mcExpMonth, setMcExpMonth] = useState("12")
     const [mcExpYear, setMcExpYear] = useState("2029")
     const [mcLabel, setMcLabel] = useState("Virtual Card")
@@ -543,7 +549,9 @@ export default function VcartoneOperator() {
             subtitle: `Please double-check the card details before issuing to ${approvingOrder.user_name || approvingOrder.user_email}.`,
             rows: [
                 { label: "Customer", value: `${approvingOrder.user_name || "Customer"} (${approvingOrder.user_email})` },
-                { label: "Card", value: `${ordBrand} •••• ${ordLast4} (Exp ${String(ordExpMonth).padStart(2, "0")}/${String(ordExpYear).slice(-2)})` },
+                { label: "Card", value: `${ordBrand} ${ordBin6 ? ordBin6 + "••" : "••••"} •••• ${ordLast4} (Exp ${String(ordExpMonth).padStart(2, "0")}/${String(ordExpYear).slice(-2)})` },
+                { label: "Cardholder Name", value: ordHolder || approvingOrder.user_name || "—" },
+                { label: "Secure Reveal Link", value: ordRevealUrl ? "Attached (HTTPS)" : "None" },
                 { label: "Label", value: ordLabel || approvingOrder.plan },
                 { label: "Starting Balance", value: `$${startBal.toFixed(2)} USD`, highlight: true },
                 { label: "Monthly Limit", value: `$${Number(ordLimit || 5000).toLocaleString()} USD` },
@@ -559,7 +567,10 @@ export default function VcartoneOperator() {
                     body: JSON.stringify({
                         order_id: approvingOrder.id,
                         brand: ordBrand,
+                        bin_first6: ordBin6 || undefined,
                         last4: ordLast4,
+                        cardholder_name: ordHolder || undefined,
+                        secure_reveal_url: ordRevealUrl || undefined,
                         exp_month: Number(ordExpMonth),
                         exp_year: Number(ordExpYear),
                         label: ordLabel || approvingOrder.plan,
@@ -684,7 +695,9 @@ export default function VcartoneOperator() {
             title: "Attach New Card to Customer",
             rows: [
                 { label: "Customer", value: `${addingCardUser.name} (${addingCardUser.email})` },
-                { label: "Card", value: `${mcBrand} •••• ${mcLast4} (Exp ${String(mcExpMonth).padStart(2, "0")}/${String(mcExpYear).slice(-2)})` },
+                { label: "Card", value: `${mcBrand} ${mcBin6 ? mcBin6 + "••" : "••••"} •••• ${mcLast4} (Exp ${String(mcExpMonth).padStart(2, "0")}/${String(mcExpYear).slice(-2)})` },
+                { label: "Cardholder Name", value: mcHolder || addingCardUser.name || "—" },
+                { label: "Secure Reveal Link", value: mcRevealUrl ? "Attached (HTTPS)" : "None" },
                 { label: "Label", value: mcLabel },
                 { label: "Starting Balance", value: `$${bal.toFixed(2)}`, highlight: true },
                 { label: "Spending Limit", value: `$${Number(mcLimit || 5000).toLocaleString()}` },
@@ -700,7 +713,10 @@ export default function VcartoneOperator() {
                     body: JSON.stringify({
                         user_id: addingCardUser.id,
                         brand: mcBrand,
+                        bin_first6: mcBin6 || undefined,
                         last4: mcLast4,
+                        cardholder_name: mcHolder || undefined,
+                        secure_reveal_url: mcRevealUrl || undefined,
                         exp_month: Number(mcExpMonth),
                         exp_year: Number(mcExpYear),
                         label: mcLabel,
@@ -1226,7 +1242,10 @@ export default function VcartoneOperator() {
                                                                     setApprovingOrder(o)
                                                                     setOrdBrand("Visa")
                                                                     setOrdLabel(o.plan)
+                                                                    setOrdBin6("")
                                                                     setOrdLast4("")
+                                                                    setOrdHolder(o.user_name || "")
+                                                                    setOrdRevealUrl("")
                                                                     setOrdBalance("0")
                                                                     setOrdLimit("5000")
                                                                     setOrdNote("")
@@ -1393,7 +1412,10 @@ export default function VcartoneOperator() {
                                     style={ghostBtn}
                                     onClick={() => {
                                         setAddingCardUser(selectedCustomer)
+                                        setMcBin6("")
                                         setMcLast4("")
+                                        setMcHolder(selectedCustomer.name || "")
+                                        setMcRevealUrl("")
                                         setMcLabel("Virtual Card")
                                         setMcBalance("0")
                                         setMcLimit("5000")
@@ -2004,8 +2026,8 @@ export default function VcartoneOperator() {
 
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                             <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits (no PAN/CVV)</label>
-                                <input required maxLength={4} pattern="\d{4}" value={ordLast4} onChange={(e) => setOrdLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="1234" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits of card number (NOT CVV)</label>
+                                <input required maxLength={4} pattern="\d{4}" value={ordLast4} onChange={(e) => setOrdLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="e.g. 9674" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
                             </div>
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Expiry (MM / YY)</label>
@@ -2034,6 +2056,21 @@ export default function VcartoneOperator() {
                         <div>
                             <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Label</label>
                             <input required value={ordLabel} onChange={(e) => setOrdLabel(e.target.value)} style={inputStyle} />
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                            <div>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>BIN / First 6 digits (optional)</label>
+                                <input maxLength={6} value={ordBin6} onChange={(e) => setOrdBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 456599" style={inputStyle} />
+                            </div>
+                            <div>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Cardholder Name (optional)</label>
+                                <input value={ordHolder} onChange={(e) => setOrdHolder(e.target.value)} placeholder="Name on card" style={inputStyle} />
+                            </div>
+                        </div>
+                        <div>
+                            <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Secure Reveal Link (optional, https://...)</label>
+                            <input type="url" value={ordRevealUrl} onChange={(e) => setOrdRevealUrl(e.target.value)} placeholder="https://send.bitwarden.com/..." style={inputStyle} />
+                            <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>Paste a Bitwarden Send / OneTimeSecret / PCI vault HTTPS link so the customer can open full card number &amp; CVV safely without storing them in D1.</div>
                         </div>
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
                             <button type="button" style={ghostBtn} onClick={() => setApprovingOrder(null)}>Cancel</button>
@@ -2123,8 +2160,8 @@ export default function VcartoneOperator() {
                         </div>
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                             <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits (no PAN/CVV)</label>
-                                <input required maxLength={4} pattern="\d{4}" value={mcLast4} onChange={(e) => setMcLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="1234" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits of card number (NOT CVV)</label>
+                                <input required maxLength={4} pattern="\d{4}" value={mcLast4} onChange={(e) => setMcLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="e.g. 9674" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
                             </div>
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Expiry (MM / YY)</label>
@@ -2153,6 +2190,21 @@ export default function VcartoneOperator() {
                         <div>
                             <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Label</label>
                             <input required value={mcLabel} onChange={(e) => setMcLabel(e.target.value)} style={inputStyle} />
+                        </div>
+                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                            <div>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>BIN / First 6 digits (optional)</label>
+                                <input maxLength={6} value={mcBin6} onChange={(e) => setMcBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 456599" style={inputStyle} />
+                            </div>
+                            <div>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Cardholder Name (optional)</label>
+                                <input value={mcHolder} onChange={(e) => setMcHolder(e.target.value)} placeholder="Name on card" style={inputStyle} />
+                            </div>
+                        </div>
+                        <div>
+                            <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Secure Reveal Link (optional, https://...)</label>
+                            <input type="url" value={mcRevealUrl} onChange={(e) => setMcRevealUrl(e.target.value)} placeholder="https://send.bitwarden.com/..." style={inputStyle} />
+                            <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>Paste a Bitwarden Send / OneTimeSecret / PCI vault HTTPS link so the customer can open full card number &amp; CVV safely without storing them in D1.</div>
                         </div>
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
                             <button type="button" style={ghostBtn} onClick={() => setAddingCardUser(null)}>Cancel</button>

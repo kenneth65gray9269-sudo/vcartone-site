@@ -15,7 +15,10 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         const orderId = cleanText(body.order_id, 64)
         const brand = body.brand === "Mastercard" ? "Mastercard" : body.brand === "Visa" ? "Visa" : null
-        const last4Raw = cleanText(body.last4, 4)
+        const last4Raw = cleanText(body.last4, 32)
+        const binFirst6Raw = cleanText(body.bin_first6 ?? body.binFirst6, 32).replace(/\s+/g, "")
+        const cardholderName = cleanText(body.cardholder_name ?? body.cardholderName, 80) || null
+        const secureRevealRaw = cleanText(body.secure_reveal_url ?? body.secureRevealUrl, 500)
         const expMonth = Number(body.exp_month)
         const expYear = Number(body.exp_year)
         const label = cleanText(body.label, 80)
@@ -25,7 +28,21 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         if (!orderId) return errorResponse("Missing order_id.", 400)
         if (!brand) return errorResponse("Brand must be Visa or Mastercard.", 400)
-        if (!/^\d{4}$/.test(last4Raw)) return errorResponse("last4 must be exactly 4 digits.", 400)
+        if (/[\d]{13,19}/.test(last4Raw.replace(/[\s-]/g, "")) || /[\d]{13,19}/.test(binFirst6Raw) || /[\d]{13,19}/.test(label.replace(/[\s-]/g, ""))) {
+            return errorResponse("Never enter a full 13-19 digit card number. Use only first 6 digits (BIN), last 4 digits, and an HTTPS secure reveal link.", 400, "pan_rejected")
+        }
+        if (!/^\d{4}$/.test(last4Raw)) return errorResponse("last4 must be exactly 4 digits (NOT CVV).", 400)
+        if (binFirst6Raw && !/^\d{6}$/.test(binFirst6Raw)) return errorResponse("bin_first6 must be empty or exactly 6 digits.", 400)
+        let secureRevealUrl: string | null = null
+        if (secureRevealRaw) {
+            try {
+                const u = new URL(secureRevealRaw)
+                if (u.protocol !== "https:") return errorResponse("secure_reveal_url must start with https://", 400)
+                secureRevealUrl = u.toString()
+            } catch {
+                return errorResponse("secure_reveal_url must be a valid https:// URL.", 400)
+            }
+        }
         if (!Number.isInteger(expMonth) || expMonth < 1 || expMonth > 12) {
             return errorResponse("exp_month must be between 1 and 12.", 400)
         }
@@ -64,10 +81,10 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                 .bind(mergedNote || null, now, order.id),
             env.DB
                 .prepare(
-                    `INSERT INTO cards (id, user_id, order_id, label, brand, last4, exp_month, exp_year, currency, status, balance_usd, spending_limit_usd, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'active', ?, ?, ?, ?)`
+                    `INSERT INTO cards (id, user_id, order_id, label, brand, bin_first6, last4, cardholder_name, secure_reveal_url, exp_month, exp_year, currency, status, balance_usd, spending_limit_usd, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'USD', 'active', ?, ?, ?, ?)`
                 )
-                .bind(cardId, order.user_id, order.id, finalLabel, brand, last4Raw, expMonth, expYear, Number(initialBalance.toFixed(2)), Number(spendingLimit.toFixed(2)), now, now),
+                .bind(cardId, order.user_id, order.id, finalLabel, brand, binFirst6Raw || null, last4Raw, cardholderName, secureRevealUrl, expMonth, expYear, Number(initialBalance.toFixed(2)), Number(spendingLimit.toFixed(2)), now, now),
             env.DB
                 .prepare("UPDATE transactions SET status = 'completed' WHERE order_id = ? AND type = 'card_order'")
                 .bind(order.id),

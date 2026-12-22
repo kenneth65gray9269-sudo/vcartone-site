@@ -72,7 +72,7 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
             env.DB
                 .prepare(
                     `SELECT c.id, c.user_id, u.name AS user_name, u.email AS user_email,
-                            c.order_id, c.label, c.brand, c.last4, c.exp_month, c.exp_year,
+                            c.order_id, c.label, c.brand, c.bin_first6, c.last4, c.cardholder_name, c.secure_reveal_url, c.exp_month, c.exp_year,
                             c.currency, c.status, c.balance_usd, c.spending_limit_usd, c.created_at
                      FROM cards c
                      LEFT JOIN users u ON u.id = c.user_id

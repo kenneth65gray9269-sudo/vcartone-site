@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react"
+import { type CSSProperties, useEffect, useState } from "react"
 
 export type VirtualCardTheme =
     | "crimson-lite"
@@ -20,11 +20,14 @@ export interface VirtualCardArtProps {
     brand?: VirtualCardBrand
     theme?: VirtualCardTheme
     label?: string
+    binFirst6?: string | null
     last4?: string
     expMonth?: number | string
     expYear?: number | string
     cvv?: string
     holderLabel?: string
+    secureRevealUrl?: string | null
+    allowReveal?: boolean
     status?: string
     tierBadge?: string
     balanceLabel?: string
@@ -595,15 +598,28 @@ function ThemeOverlay({ overlay }: { overlay: OverlayKind }) {
     )
 }
 
+function safeHttpsLink(raw?: string | null): string | null {
+    if (!raw) return null
+    try {
+        const u = new URL(raw.trim())
+        return u.protocol === "https:" ? u.toString() : null
+    } catch {
+        return null
+    }
+}
+
 export function VirtualCardArt({
     brand = "Visa",
     theme = "indigo-premium",
     label,
+    binFirst6,
     last4 = "0000",
     expMonth,
     expYear,
     cvv = "•••",
     holderLabel = "VCARTONE MEMBER",
+    secureRevealUrl,
+    allowReveal = false,
     status,
     tierBadge = "VIRTUAL",
     balanceLabel,
@@ -614,11 +630,56 @@ export function VirtualCardArt({
 }: VirtualCardArtProps) {
     const cfg = THEME_CONFIG[theme]
     const lightCard = theme === "physical-silver"
+    const [revealed, setRevealed] = useState(false)
+    const [copiedLast4, setCopiedLast4] = useState(false)
+    const [secondsLeft, setSecondsLeft] = useState(0)
+
     const safeLast4 = (last4 || "0000").replace(/\D/g, "").slice(-4).padStart(4, "0")
-    const expText =
-        expMonth !== undefined && expYear !== undefined && String(expMonth).trim() !== ""
-            ? `${String(expMonth).padStart(2, "0")}/${String(expYear).slice(-2)}`
-            : "MM/YY"
+    const safeBin = binFirst6 ? binFirst6.replace(/\D/g, "").slice(0, 6) : ""
+    const revealHref = safeHttpsLink(secureRevealUrl)
+    const hasRealExp = expMonth !== undefined && expYear !== undefined && String(expMonth).trim() !== ""
+    const realExpText = hasRealExp
+        ? `${String(expMonth).padStart(2, "0")}/${String(expYear).slice(-2)}`
+        : "MM/YY"
+
+    useEffect(() => {
+        if (!revealed) return
+        setSecondsLeft(30)
+        const interval = window.setInterval(() => {
+            setSecondsLeft((prev) => {
+                if (prev <= 1) {
+                    setRevealed(false)
+                    return 0
+                }
+                return prev - 1
+            })
+        }, 1000)
+        return () => window.clearInterval(interval)
+    }, [revealed])
+
+    const displayNumber = revealed
+        ? safeBin.length === 6
+            ? `${safeBin.slice(0, 4)} ${safeBin.slice(4, 6)}•• •••• ${safeLast4}`
+            : `•••• •••• •••• ${safeLast4}`
+        : `•••• •••• •••• ${safeLast4}`
+
+    const displayExp = allowReveal ? (revealed ? realExpText : "••/••") : realExpText
+    const displayCvv = allowReveal ? (revealed ? (revealHref ? "VIA LINK" : "ENCRYPTED") : "•••") : cvv
+
+    const handleToggleReveal = (e: React.MouseEvent) => {
+        e.preventDefault()
+        e.stopPropagation()
+        setRevealed((v) => !v)
+    }
+
+    const handleCopyLast4 = (e: React.MouseEvent) => {
+        e.preventDefault()
+        e.stopPropagation()
+        navigator.clipboard?.writeText(safeLast4).then(() => {
+            setCopiedLast4(true)
+            window.setTimeout(() => setCopiedLast4(false), 1600)
+        }).catch(() => {})
+    }
 
     return (
         <div
@@ -674,24 +735,62 @@ export function VirtualCardArt({
                     </div>
                 </div>
 
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
-                    <span
-                        style={{
-                            padding: "2px 7px",
-                            borderRadius: 999,
-                            background: cfg.pillBg,
-                            border: `1px solid ${cfg.pillBorder}`,
-                            color: cfg.pillColor,
-                            fontSize: 9,
-                            fontWeight: 800,
-                            letterSpacing: "0.08em",
-                            textTransform: "uppercase",
-                        }}
-                    >
-                        {tierBadge}
-                    </span>
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                        {allowReveal && !faded && (
+                            <button
+                                type="button"
+                                onClick={handleToggleReveal}
+                                aria-label={revealed ? "Hide card details" : "Reveal card details"}
+                                title={revealed ? `Hide (${secondsLeft}s)` : "Show card details"}
+                                style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 4,
+                                    padding: "3px 7px",
+                                    borderRadius: 999,
+                                    background: revealed ? "rgba(255,255,255,0.28)" : cfg.pillBg,
+                                    border: `1px solid ${cfg.pillBorder}`,
+                                    color: cfg.textPrimary,
+                                    cursor: "pointer",
+                                    fontSize: 9,
+                                    fontWeight: 700,
+                                    lineHeight: 1,
+                                }}
+                            >
+                                {revealed ? (
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                                        <line x1="1" y1="1" x2="23" y2="23" />
+                                    </svg>
+                                ) : (
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                        <circle cx="12" cy="12" r="3" />
+                                    </svg>
+                                )}
+                                {revealed && <span>{secondsLeft}s</span>}
+                            </button>
+                        )}
+                        <span
+                            style={{
+                                padding: "2px 7px",
+                                borderRadius: 999,
+                                background: cfg.pillBg,
+                                border: `1px solid ${cfg.pillBorder}`,
+                                color: cfg.pillColor,
+                                fontSize: 9,
+                                fontWeight: 800,
+                                letterSpacing: "0.08em",
+                                textTransform: "uppercase",
+                            }}
+                        >
+                            {tierBadge}
+                        </span>
+                    </div>
                     <div style={{ fontSize: 9.5, color: cfg.textMuted, letterSpacing: "0.06em", fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-                        CVV <span style={{ color: cfg.textPrimary, fontWeight: 700 }}>{cvv}</span>
+                        CVV <span style={{ color: cfg.textPrimary, fontWeight: 700 }}>{displayCvv}</span>
                     </div>
                 </div>
             </div>
@@ -710,18 +809,68 @@ export function VirtualCardArt({
                     )}
                 </div>
 
-                <div
-                    style={{
-                        fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-                        fontSize: compact ? "clamp(12px, 2.2vw, 15px)" : "clamp(16px, 2.3vw, 20px)",
-                        fontWeight: 600,
-                        letterSpacing: compact ? "0.09em" : "0.13em",
-                        textShadow: lightCard ? "none" : "0 1px 2px rgba(0,0,0,0.35)",
-                        whiteSpace: "nowrap",
-                    }}
-                >
-                    •••• •••• •••• {safeLast4}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <div
+                        style={{
+                            fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+                            fontSize: compact ? "clamp(12px, 2.2vw, 15px)" : "clamp(16px, 2.3vw, 20px)",
+                            fontWeight: 600,
+                            letterSpacing: compact ? "0.09em" : "0.13em",
+                            textShadow: lightCard ? "none" : "0 1px 2px rgba(0,0,0,0.35)",
+                            whiteSpace: "nowrap",
+                        }}
+                    >
+                        {displayNumber}
+                    </div>
+                    {allowReveal && revealed && (
+                        <button
+                            type="button"
+                            onClick={handleCopyLast4}
+                            aria-label="Copy last 4 digits"
+                            title={copiedLast4 ? "Copied!" : "Copy last 4"}
+                            style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 3,
+                                padding: "2px 6px",
+                                borderRadius: 6,
+                                background: cfg.pillBg,
+                                border: `1px solid ${cfg.pillBorder}`,
+                                color: cfg.textPrimary,
+                                fontSize: 9.5,
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                flexShrink: 0,
+                            }}
+                        >
+                            {copiedLast4 ? "✓" : "Copy"}
+                        </button>
+                    )}
                 </div>
+                {allowReveal && revealed && revealHref && (
+                    <a
+                        href={revealHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            alignSelf: "flex-start",
+                            gap: 5,
+                            padding: "3px 9px",
+                            borderRadius: 8,
+                            background: lightCard ? "rgba(15, 23, 42, 0.85)" : "rgba(255, 255, 255, 0.22)",
+                            border: `1px solid ${cfg.pillBorder}`,
+                            color: lightCard ? "#FFFFFF" : cfg.textPrimary,
+                            fontSize: 10,
+                            fontWeight: 700,
+                            textDecoration: "none",
+                        }}
+                    >
+                        Open Secure Vault / Card Details ↗
+                    </a>
+                )}
             </div>
 
             {/* Bottom Row */}
@@ -732,7 +881,7 @@ export function VirtualCardArt({
                             EXP
                         </div>
                         <div style={{ fontSize: compact ? 10.5 : 12, fontWeight: 700, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace" }}>
-                            {expText}
+                            {displayExp}
                         </div>
                     </div>
                     <div style={{ minWidth: 0 }}>

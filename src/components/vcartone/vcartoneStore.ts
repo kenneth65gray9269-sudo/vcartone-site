@@ -49,7 +49,10 @@ export interface VCard {
     orderId: string | null
     label: string
     brand: "Visa" | "Mastercard"
+    binFirst6?: string | null
     last4: string
+    cardholderName?: string | null
+    secureRevealUrl?: string | null
     expMonth: number
     expYear: number
     currency: string

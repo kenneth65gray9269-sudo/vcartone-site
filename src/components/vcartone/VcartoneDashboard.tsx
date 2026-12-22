@@ -912,10 +912,13 @@ export default function VcartoneDashboard() {
                                                 brand={data.cards[0].brand}
                                                 theme={pickCardTheme(data.cards[0].brand, data.cards[0].label, 0)}
                                                 label={data.cards[0].label}
+                                                binFirst6={data.cards[0].binFirst6}
                                                 last4={data.cards[0].last4}
                                                 expMonth={data.cards[0].expMonth}
                                                 expYear={data.cards[0].expYear}
-                                                holderLabel={user.name}
+                                                holderLabel={data.cards[0].cardholderName || user.name}
+                                                secureRevealUrl={data.cards[0].secureRevealUrl}
+                                                allowReveal
                                                 status={data.cards[0].status.toUpperCase()}
                                                 tierBadge="VIRTUAL"
                                                 balanceLabel={`$${Number(data.cards[0].balanceUsd ?? 0).toFixed(2)}`}
@@ -1156,10 +1159,13 @@ export default function VcartoneDashboard() {
                                                 brand={c.brand}
                                                 theme={pickCardTheme(c.brand, c.label, idx)}
                                                 label={c.label}
+                                                binFirst6={c.binFirst6}
                                                 last4={c.last4}
                                                 expMonth={c.expMonth}
                                                 expYear={c.expYear}
-                                                holderLabel={user.name}
+                                                holderLabel={c.cardholderName || user.name}
+                                                secureRevealUrl={c.secureRevealUrl}
+                                                allowReveal
                                                 status={c.status.toUpperCase()}
                                                 tierBadge="VIRTUAL"
                                                 balanceLabel={`$${Number(c.balanceUsd ?? 0).toFixed(2)}`}

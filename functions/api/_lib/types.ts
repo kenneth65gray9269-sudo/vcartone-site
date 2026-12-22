@@ -102,7 +102,10 @@ export interface CardRow {
     order_id: string | null
     label: string
     brand: "Visa" | "Mastercard"
+    bin_first6?: string | null
     last4: string
+    cardholder_name?: string | null
+    secure_reveal_url?: string | null
     exp_month: number
     exp_year: number
     currency: string
