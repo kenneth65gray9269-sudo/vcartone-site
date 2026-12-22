@@ -1,0 +1,115 @@
+/* Exact 14 Framer Color Tokens from Vcartone (branch: main) */
+:root {
+  --color-ink: #0A0C12;            /* sQ8PirZgY - Ink */
+  --color-ink-2: #111620;          /* Z4nHiUsoL - Ink 2 */
+  --color-ink-3: #191F2C;          /* QBQoNa2SQ - Ink 3 */
+  --color-electric-blue: #3871EB;  /* dk2k1sGJt - Electric Blue */
+  --color-brand-blue: #1F5BE0;     /* dE0ywYlfQ - Brand Blue */
+  --color-sky-blue: #618DED;       /* vfAQV50PX - Sky Blue */
+  --color-ice-blue: #A7C3FF;       /* DlT4fAtvF - Ice Blue */
+  --color-lime: #D2FF3A;           /* R_9XPaE7z - Lime */
+  --color-paper: #F3F5F9;          /* GnCisfr7G - Paper */
+  --color-text-dark: #0C0E14;      /* xHqN5eQr2 - Text Dark */
+  --color-muted-dark: #939BAC;     /* obw8gv7_K - Muted on Dark */
+  --color-muted-light: #646B79;    /* YjgVlYjJX - Muted on Light */
+  --color-line-light: #E1E6F0;     /* HkMsyjvH4 - Line Light */
+  --color-white: #FFFFFF;          /* VDmzvrKV9 - White */
+
+  --border-dark: rgba(255, 255, 255, 0.10);
+  --surface-dark: rgba(255, 255, 255, 0.04);
+
+  --font-sans: "Satoshi", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, serif;
+}
+
+/* Exact 10 Framer Text Styles (fontName: Satoshi) */
+.text-display {
+  font-family: var(--font-sans);
+  font-size: clamp(2.85rem, 7vw, 6.5rem); /* 104px desktop */
+  font-weight: 700;
+  line-height: 0.98em;
+  letter-spacing: -0.05em;
+  color: var(--color-white);
+}
+
+.text-heading {
+  font-family: var(--font-sans);
+  font-size: clamp(2rem, 4.5vw, 4rem); /* 64px desktop */
+  font-weight: 700;
+  line-height: 1.04em;
+  letter-spacing: -0.04em;
+  color: var(--color-white);
+}
+
+.text-title {
+  font-family: var(--font-sans);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2em;
+  letter-spacing: -0.02em;
+  color: var(--color-text-dark);
+}
+
+.text-lead {
+  font-family: var(--font-sans);
+  font-size: clamp(1rem, 1.8vw, 1.25rem); /* 20px desktop */
+  font-weight: 400;
+  line-height: 1.5em;
+  letter-spacing: 0em;
+  color: var(--color-muted-dark);
+}
+
+.text-body {
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.55em;
+  letter-spacing: 0em;
+  color: var(--color-muted-light);
+}
+
+.text-eyebrow {
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-white);
+}
+
+.text-body-large {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.6em;
+  letter-spacing: 0em;
+  color: var(--color-muted-light);
+}
+
+.article-h1 {
+  font-family: var(--font-sans);
+  font-size: clamp(1.85rem, 3vw, 2.25rem); /* 36px */
+  font-weight: 700;
+  line-height: 1.2em;
+  letter-spacing: -0.03em;
+  color: var(--color-text-dark);
+}
+
+.article-h2 {
+  font-family: var(--font-sans);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.25em;
+  letter-spacing: -0.025em;
+  color: var(--color-text-dark);
+}
+
+.article-body {
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.75em;
+  letter-spacing: 0em;
+  color: #3A4150;
+}
