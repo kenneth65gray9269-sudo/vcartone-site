@@ -1,6 +1,6 @@
-import { cleanupExpiredRows } from "../_lib/db"
 import { USER_SELECT_COLS, buildSessionCookie, createSession, toPublicUser } from "../_lib/auth"
 import { verifyPassword } from "../_lib/crypto"
+import { cleanupExpiredRows } from "../_lib/db"
 import { errorResponse, getClientIp, isValidEmail, jsonResponse, normalizeEmail, readJson } from "../_lib/http"
 import { checkRateLimit } from "../_lib/rateLimit"
 import type { AppContext, UserRow } from "../_lib/types"
@@ -8,7 +8,7 @@ import type { AppContext, UserRow } from "../_lib/types"
 export const onRequestPost = async (context: AppContext): Promise<Response> => {
     const { request, env } = context
     try {
-        await cleanupExpiredRows(env.DB)
+        context.waitUntil(cleanupExpiredRows(env.DB))
         const ip = getClientIp(request)
         const rlIp = await checkRateLimit(env.DB, `login:ip:${ip}`, 20, 600)
         if (!rlIp.allowed) {
@@ -25,10 +25,13 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             return errorResponse("Please enter your email and password.", 400)
         }
 
+        const rlEmail = await checkRateLimit(env.DB, `login:email:${email}`, 10, 600)
+        if (!rlEmail.allowed) {
+            return errorResponse("Too many sign-in attempts for this account. Please wait a few minutes.", 429, "rate_limited")
+        }
+
         const user = await env.DB
-            .prepare(
-                `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`
-            )
+            .prepare(`SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`)
             .bind(email)
             .first<UserRow>()
 
@@ -53,7 +56,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             )
         }
 
-        const session = await createSession(env.DB, user.id)
+        const session = await createSession(env.DB, user.id, request)
         return jsonResponse(
             { ok: true, user: toPublicUser(user) },
             200,

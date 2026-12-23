@@ -1,5 +1,7 @@
 import { getAuthenticatedUser } from "../_lib/auth"
-import { cleanText, errorResponse, jsonResponse, readJson } from "../_lib/http"
+import { writeAuditLog } from "../_lib/db"
+import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "../_lib/http"
+import { checkRateLimit } from "../_lib/rateLimit"
 import type { AppContext, CardRow } from "../_lib/types"
 
 const BT_TOKEN_RE = /^[A-Za-z0-9_-]{8,128}$/
@@ -9,6 +11,12 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
     try {
         const user = await getAuthenticatedUser(env.DB, request)
         if (!user) return errorResponse("Please sign in to reveal card details.", 401, "unauthorized")
+
+        const ip = getClientIp(request)
+        const rl = await checkRateLimit(env.DB, `reveal:${user.id}:${ip}`, 25, 600)
+        if (!rl.allowed) {
+            return errorResponse("Too many card reveal requests. Please wait a few minutes.", 429, "rate_limited")
+        }
 
         const url = new URL(request.url)
         const body = (await readJson(request)) || {}
@@ -21,17 +29,20 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         const card = await env.DB
             .prepare(
-                `SELECT id, user_id, bt_token_id, status
+                `SELECT id, user_id, bt_token_id, status, brand, last4
                  FROM cards
                  WHERE id = ?
                  LIMIT 1`
             )
             .bind(cardId)
-            .first<Pick<CardRow, "id" | "user_id" | "bt_token_id" | "status">>()
+            .first<Pick<CardRow, "id" | "user_id" | "bt_token_id" | "status" | "brand" | "last4">>()
 
         if (!card) return errorResponse("Card not found.", 404, "card_not_found")
         if (card.user_id !== user.id && user.role !== "admin") {
             return errorResponse("You do not have permission to view this card.", 403, "forbidden")
+        }
+        if (card.status === "pending") {
+            return errorResponse("This card is still pending issuance.", 400, "card_pending")
         }
 
         const btTokenId = card.bt_token_id ? String(card.bt_token_id).trim() : ""
@@ -77,6 +88,18 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         if (!btResp.ok) {
             return errorResponse("Unable to authorize secure card reveal session.", 502, "vault_auth_failed")
         }
+
+        context.waitUntil(
+            writeAuditLog(env.DB, {
+                actorUserId: user.id,
+                actorEmail: user.email,
+                action: "card_reveal_session",
+                targetType: "card",
+                targetId: card.id,
+                details: { brand: card.brand, last4: card.last4 },
+                ipAddress: ip,
+            })
+        )
 
         return jsonResponse({
             ok: true,

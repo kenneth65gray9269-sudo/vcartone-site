@@ -1,4 +1,5 @@
 import { type CSSProperties, type FormEvent, useEffect, useState } from "react"
+import { Link } from "react-router-dom"
 import QRCode from "qrcode"
 import { apiRequest, fetchSession, type VOrder, type VUser } from "./vcartoneStore"
 import VirtualCardArt, { SupportedMerchantsStrip, type VirtualCardBrand, type VirtualCardTheme } from "./VirtualCardArt"
@@ -19,6 +20,7 @@ interface CardPlan {
     limitLabel: string
     cashbackLabel: string
     highlight: boolean
+    requiresShipping?: boolean
     tagline: string
     features: string[]
 }
@@ -33,6 +35,7 @@ interface CryptoNetwork {
     warning: string
 }
 
+// All 8 plans preserved intact
 const PLANS: CardPlan[] = [
     {
         id: "virtual_basic",
@@ -113,6 +116,7 @@ const PLANS: CardPlan[] = [
         limitLabel: "$100,000/mo",
         cashbackLabel: "1%",
         highlight: false,
+        requiresShipping: true,
         tagline: "Global tap-to-pay physical card with tracked courier delivery.",
         features: ["Global physical card shipping", "ATM withdrawal fee: 2%", "Contactless EMV chip", "Virtual card while shipping"],
     },
@@ -130,6 +134,7 @@ const PLANS: CardPlan[] = [
         limitLabel: "$250,000/mo",
         cashbackLabel: "2.5%",
         highlight: false,
+        requiresShipping: true,
         tagline: "Brushed titanium metal card with zero FX and lounge perks.",
         features: ["0% foreign exchange fee", "0.5% crypto top-up fee", "2.5% cashback", "$250,000/mo spend limit"],
     },
@@ -196,7 +201,6 @@ const THEME = {
     warnBorder: "rgba(245, 158, 11, 0.35)",
     font: '"Satoshi", "Inter", -apple-system, BlinkMacSystemFont, sans-serif',
 }
-
 
 interface PlanVisual {
     theme: VirtualCardTheme
@@ -314,9 +318,18 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
     const [user, setUser] = useState<VUser | null>(null)
     const [selectedPlan, setSelectedPlan] = useState<CardPlan | null>(null)
     const [selectedNet, setSelectedNet] = useState<CryptoNetwork>(CRYPTO_NETWORKS[0])
-    const [initialLoad, setInitialLoad] = useState<number>(0)
+    const [initialLoadInput, setInitialLoadInput] = useState<string>("0")
     const [txHash, setTxHash] = useState("")
     const [notes, setNotes] = useState("")
+
+    // Shipping address fields for Physical & Metal plans
+    const [shipName, setShipName] = useState("")
+    const [shipAddress, setShipAddress] = useState("")
+    const [shipCity, setShipCity] = useState("")
+    const [shipPostal, setShipPostal] = useState("")
+    const [shipCountry, setShipCountry] = useState("")
+    const [shipPhone, setShipPhone] = useState("")
+
     const [qrDataUrl, setQrDataUrl] = useState("")
     const [copied, setCopied] = useState(false)
     const [submitting, setSubmitting] = useState(false)
@@ -325,7 +338,10 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
     const [submittedOrder, setSubmittedOrder] = useState<VOrder | null>(null)
 
     useEffect(() => {
-        void fetchSession().then((s) => setUser(s.user))
+        void fetchSession().then((s) => {
+            setUser(s.user)
+            if (s.user?.name) setShipName(s.user.name)
+        })
     }, [])
 
     useEffect(() => {
@@ -348,16 +364,19 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
 
     const visiblePlans = category === "All" ? PLANS : PLANS.filter((p) => p.category === category)
 
+    const parsedLoad = Number(initialLoadInput)
+    const initialLoad = Number.isFinite(parsedLoad) && parsedLoad >= 0 ? Number(parsedLoad.toFixed(2)) : 0
     const topUpFee = selectedPlan ? Number(((initialLoad * selectedPlan.topUpFeePct) / 100).toFixed(2)) : 0
     const totalUsd = selectedPlan ? Number((selectedPlan.issuanceFee + initialLoad + topUpFee).toFixed(2)) : 0
 
     const openCheckout = (plan: CardPlan) => {
         setSelectedPlan(plan)
         setSelectedNet(CRYPTO_NETWORKS[0])
-        setInitialLoad(0)
+        setInitialLoadInput("0")
         setTxHash("")
         setNotes("")
         setError("")
+        setKycRequired(false)
         setSubmittedOrder(null)
     }
 
@@ -378,6 +397,16 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
             setError("Please sign in first to submit an order.")
             return
         }
+        if (initialLoad < 0 || initialLoad > 100_000) {
+            setError("Initial load must be between $0 and $100,000 USD.")
+            return
+        }
+        if (selectedPlan.requiresShipping) {
+            if (!shipName.trim() || !shipAddress.trim() || !shipCity.trim() || !shipPostal.trim() || !shipCountry.trim()) {
+                setError("Please fill in all required shipping delivery fields for your physical/metal card.")
+                return
+            }
+        }
         setError("")
         setKycRequired(false)
         setSubmitting(true)
@@ -390,6 +419,16 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                 txHash: txHash.trim().startsWith("https://") ? undefined : txHash.trim() || undefined,
                 txLink: txHash.trim().startsWith("https://") ? txHash.trim() : undefined,
                 notes: notes.trim() || undefined,
+                ...(selectedPlan.requiresShipping
+                    ? {
+                          shippingName: shipName.trim(),
+                          shippingAddress: shipAddress.trim(),
+                          shippingCity: shipCity.trim(),
+                          shippingPostalCode: shipPostal.trim(),
+                          shippingCountry: shipCountry.trim(),
+                          shippingPhone: shipPhone.trim() || undefined,
+                      }
+                    : {}),
             }),
         })
         setSubmitting(false)
@@ -404,6 +443,18 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
 
     const litePlan = PLANS.find((p) => p.id === "virtual_basic") || PLANS[0]
     const premiumPlan = PLANS.find((p) => p.id === "vcartone_plus") || PLANS[3]
+
+    const fieldStyle: CSSProperties = {
+        width: "100%",
+        boxSizing: "border-box",
+        padding: "11px 13px",
+        borderRadius: 10,
+        border: `1px solid ${THEME.border}`,
+        background: THEME.ink,
+        color: THEME.white,
+        fontSize: 13.5,
+        fontFamily: THEME.font,
+    }
 
     return (
         <div style={{ fontFamily: THEME.font, color: THEME.white, ...style }}>
@@ -421,11 +472,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                 }}
             >
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14, textAlign: "center" }}>
-                    <div
-                        role="tablist"
-                        aria-label="Card tier switcher"
-                        className="vc-tier-tablist"
-                    >
+                    <div role="tablist" aria-label="Card tier switcher" className="vc-tier-tablist">
                         <button
                             type="button"
                             role="tab"
@@ -464,13 +511,13 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                 transition: "all 0.2s ease",
                             }}
                         >
-                            Premium Card · KYC REQUIRED
+                            Premium &amp; VIP · KYC VERIFIED
                         </button>
                     </div>
-                    <div style={{ fontSize: 13, color: THEME.muted, maxWidth: 580 }}>
+                    <div style={{ fontSize: 13, color: THEME.muted, maxWidth: 620 }}>
                         {showcaseTier === "lite"
-                            ? "Illustrative previews — Tier 0 allows orders up to $250/order ($500 per 30 days) with email verification."
-                            : "Illustrative previews — Tier 1 (manual KYC review) unlocks orders up to $2,500/order ($10,000 per 30 days) with lower top-up & FX fees."}
+                            ? "Tier 0 (Email Verified) allows orders up to $250/order ($500 per 30 days) with US billing address & ZIP included."
+                            : "Tier 1 unlocks up to $5,000/order ($25,000/30d) and Tier 2 Business/VIP unlocks up to $100,000/order ($500,000/30d)."}
                     </div>
                 </div>
 
@@ -542,7 +589,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px", gap: 8 }}>
                                     <div>
                                         <div style={{ fontSize: 14, fontWeight: 700 }}>Indigo Premium Visa</div>
-                                        <div style={{ fontSize: 12, color: THEME.muted }}>Tier 1 · From {premiumPlan.priceLabel}</div>
+                                        <div style={{ fontSize: 12, color: THEME.muted }}>Tier 1+ · From {premiumPlan.priceLabel}</div>
                                     </div>
                                     <button
                                         type="button"
@@ -566,7 +613,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px", gap: 8 }}>
                                     <div>
                                         <div style={{ fontSize: 14, fontWeight: 700 }}>Obsidian Pro Mastercard</div>
-                                        <div style={{ fontSize: 12, color: THEME.muted }}>Tier 1 · Higher Limits</div>
+                                        <div style={{ fontSize: 12, color: THEME.muted }}>Tier 1 &amp; Tier 2 · Higher Limits</div>
                                     </div>
                                     <button
                                         type="button"
@@ -614,7 +661,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                 })}
             </div>
 
-            {/* Cards Grid — Progressive Price-Tier Visual Designs */}
+            {/* 8-Card Progressive Grid */}
             <div className="vc-pricing-grid">
                 {visiblePlans.map((plan) => {
                     const visual = PLAN_VISUALS[plan.id] || PLAN_VISUALS.virtual_basic
@@ -633,7 +680,6 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                 boxSizing: "border-box",
                             }}
                         >
-                            {/* Embedded Unique Tier Card Artwork */}
                             <VirtualCardArt
                                 brand={visual.brand}
                                 theme={visual.theme}
@@ -745,7 +791,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                             borderRadius: 24,
                             padding: "clamp(16px, 4vw, 26px)",
                             width: "100%",
-                            maxWidth: 560,
+                            maxWidth: 580,
                             maxHeight: "90dvh",
                             overflowY: "auto",
                             boxSizing: "border-box",
@@ -753,7 +799,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                     >
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
                             <div>
-                                <div style={{ fontSize: 12, color: THEME.lime, fontWeight: 700, textTransform: "uppercase" }}>Manual Crypto Order</div>
+                                <div style={{ fontSize: 12, color: THEME.lime, fontWeight: 700, textTransform: "uppercase" }}>Crypto Card Checkout</div>
                                 <h3 style={{ margin: "2px 0 0", fontSize: 22 }}>{selectedPlan.name}</h3>
                             </div>
                             <button
@@ -782,12 +828,15 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                 <p style={{ fontSize: 14, color: THEME.muted, lineHeight: 1.6, margin: "0 0 16px" }}>
                                     Order <strong style={{ color: THEME.white }}>{submittedOrder.id}</strong> for{" "}
                                     <strong style={{ color: THEME.white }}>${submittedOrder.amountUsd.toFixed(2)}</strong> is saved with status{" "}
-                                    <strong style={{ color: THEME.lime }}>{submittedOrder.status}</strong>. Once your payment is manually verified, your card will be issued.
+                                    <strong style={{ color: THEME.lime }}>{submittedOrder.status.replace("_", " ")}</strong>.{" "}
+                                    {submittedOrder.status === "awaiting_payment"
+                                        ? "You can attach your payment TX hash anytime in your Orders tab."
+                                        : "Once your payment is verified, your card and billing ZIP details will appear in My Cards."}
                                 </p>
                                 <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
-                                    <a href="/account?tab=orders" style={{ textDecoration: "none", padding: "11px 20px", borderRadius: 999, background: THEME.blue, color: THEME.white, fontWeight: 700, fontSize: 14 }}>
+                                    <Link to="/account?tab=orders" style={{ textDecoration: "none", padding: "11px 20px", borderRadius: 999, background: THEME.blue, color: THEME.white, fontWeight: 700, fontSize: 14 }}>
                                         View My Orders
-                                    </a>
+                                    </Link>
                                     <button type="button" onClick={() => setSelectedPlan(null)} style={{ padding: "11px 20px", borderRadius: 999, background: THEME.surface, border: `1px solid ${THEME.border}`, color: THEME.white, fontWeight: 600, fontSize: 14, cursor: "pointer" }}>
                                         Close
                                     </button>
@@ -797,18 +846,18 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                             <form onSubmit={(e) => void handleSubmitOrder(e)} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
                                 {!user && (
                                     <div style={{ padding: 12, borderRadius: 12, background: THEME.warnBg, border: `1px solid ${THEME.warnBorder}`, color: "#FCD34D", fontSize: 13 }}>
-                                        Please <a href="/waitlist" style={{ color: THEME.white, fontWeight: 700, textDecoration: "underline" }}>sign in</a> before submitting your order so it links to your account.
+                                        Please <Link to="/login" style={{ color: THEME.white, fontWeight: 700, textDecoration: "underline" }}>sign in</Link> before submitting your order so it links to your account.
                                     </div>
                                 )}
 
                                 <div>
-                                    <div style={{ fontSize: 12.5, fontWeight: 600, color: THEME.muted, marginBottom: 8 }}>Optional Initial Card Load (USD)</div>
-                                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                                    <div style={{ fontSize: 12.5, fontWeight: 600, color: THEME.muted, marginBottom: 8 }}>Initial Card Load (USD)</div>
+                                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginBottom: 10 }}>
                                         {LOAD_PRESETS.map((amt) => (
                                             <button
                                                 key={amt}
                                                 type="button"
-                                                onClick={() => setInitialLoad(amt)}
+                                                onClick={() => setInitialLoadInput(String(amt))}
                                                 style={{
                                                     padding: "8px 14px",
                                                     borderRadius: 999,
@@ -824,7 +873,51 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                             </button>
                                         ))}
                                     </div>
+                                    <input
+                                        type="number"
+                                        min={0}
+                                        max={100000}
+                                        step="0.01"
+                                        value={initialLoadInput}
+                                        onChange={(e) => setInitialLoadInput(e.target.value)}
+                                        placeholder="Or enter custom load amount in USD (e.g. 150)"
+                                        style={fieldStyle}
+                                    />
                                 </div>
+
+                                {selectedPlan.requiresShipping && (
+                                    <div style={{ background: THEME.ink, border: `1px solid ${THEME.border}`, borderRadius: 14, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+                                        <div style={{ fontSize: 12.5, fontWeight: 700, color: THEME.lime }}>Physical / Metal Card Shipping Details</div>
+                                        <div className="vc-form-2col">
+                                            <div>
+                                                <label style={{ display: "block", fontSize: 11.5, color: THEME.muted, marginBottom: 4 }}>Recipient Name *</label>
+                                                <input required value={shipName} onChange={(e) => setShipName(e.target.value)} placeholder="Full recipient name" style={fieldStyle} />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", fontSize: 11.5, color: THEME.muted, marginBottom: 4 }}>Phone (for courier)</label>
+                                                <input value={shipPhone} onChange={(e) => setShipPhone(e.target.value)} placeholder="+1 555 0100" style={fieldStyle} />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label style={{ display: "block", fontSize: 11.5, color: THEME.muted, marginBottom: 4 }}>Street Address *</label>
+                                            <input required value={shipAddress} onChange={(e) => setShipAddress(e.target.value)} placeholder="Street address, apartment / suite" style={fieldStyle} />
+                                        </div>
+                                        <div className="vc-form-2col">
+                                            <div>
+                                                <label style={{ display: "block", fontSize: 11.5, color: THEME.muted, marginBottom: 4 }}>City *</label>
+                                                <input required value={shipCity} onChange={(e) => setShipCity(e.target.value)} placeholder="City" style={fieldStyle} />
+                                            </div>
+                                            <div>
+                                                <label style={{ display: "block", fontSize: 11.5, color: THEME.muted, marginBottom: 4 }}>Postal / ZIP Code *</label>
+                                                <input required value={shipPostal} onChange={(e) => setShipPostal(e.target.value)} placeholder="ZIP / Postal code" style={fieldStyle} />
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label style={{ display: "block", fontSize: 11.5, color: THEME.muted, marginBottom: 4 }}>Country *</label>
+                                            <input required value={shipCountry} onChange={(e) => setShipCountry(e.target.value)} placeholder="Country" style={fieldStyle} />
+                                        </div>
+                                    </div>
+                                )}
 
                                 <div>
                                     <div style={{ fontSize: 12.5, fontWeight: 600, color: THEME.muted, marginBottom: 8 }}>Select Crypto Network</div>
@@ -884,30 +977,38 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                     </div>
                                 </div>
 
-                                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14, padding: "10px 14px", borderRadius: 12, background: THEME.surface }}>
-                                    <span style={{ color: THEME.muted }}>Total Due (Issuance + Load + Fee)</span>
-                                    <strong style={{ color: THEME.lime }}>${totalUsd.toFixed(2)} USD</strong>
+                                {/* Itemized Breakdown */}
+                                <div style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13.5, padding: "12px 14px", borderRadius: 12, background: THEME.surface }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", color: THEME.muted }}>
+                                        <span>Card Issuance ({selectedPlan.name})</span>
+                                        <span>${selectedPlan.issuanceFee.toFixed(2)}</span>
+                                    </div>
+                                    <div style={{ display: "flex", justifyContent: "space-between", color: THEME.muted }}>
+                                        <span>Initial Card Load</span>
+                                        <span>${initialLoad.toFixed(2)}</span>
+                                    </div>
+                                    {selectedPlan.topUpFeePct > 0 && initialLoad > 0 && (
+                                        <div style={{ display: "flex", justifyContent: "space-between", color: THEME.muted }}>
+                                            <span>Top-Up Fee ({selectedPlan.topUpFeePct}%)</span>
+                                            <span>${topUpFee.toFixed(2)}</span>
+                                        </div>
+                                    )}
+                                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 14.5, paddingTop: 6, borderTop: `1px solid ${THEME.border}` }}>
+                                        <span style={{ color: THEME.white, fontWeight: 600 }}>Total Due</span>
+                                        <strong style={{ color: THEME.lime }}>${totalUsd.toFixed(2)} USD</strong>
+                                    </div>
                                 </div>
 
                                 <div>
                                     <label style={{ display: "block", fontSize: 12.5, color: THEME.muted, marginBottom: 6 }}>
-                                        Transaction Hash / TXID (optional — add after sending)
+                                        Transaction Hash or Explorer Link (optional — can also add later in Orders)
                                     </label>
                                     <input
                                         type="text"
                                         value={txHash}
                                         onChange={(e) => setTxHash(e.target.value)}
-                                        placeholder="Paste blockchain TX hash for faster review"
-                                        style={{
-                                            width: "100%",
-                                            boxSizing: "border-box",
-                                            padding: "11px 13px",
-                                            borderRadius: 10,
-                                            border: `1px solid ${THEME.border}`,
-                                            background: THEME.ink,
-                                            color: THEME.white,
-                                            fontSize: 13.5,
-                                        }}
+                                        placeholder="Paste TX hash or https:// explorer link"
+                                        style={fieldStyle}
                                     />
                                 </div>
 
@@ -919,17 +1020,8 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                         type="text"
                                         value={notes}
                                         onChange={(e) => setNotes(e.target.value)}
-                                        placeholder="Optional instructions"
-                                        style={{
-                                            width: "100%",
-                                            boxSizing: "border-box",
-                                            padding: "11px 13px",
-                                            borderRadius: 10,
-                                            border: `1px solid ${THEME.border}`,
-                                            background: THEME.ink,
-                                            color: THEME.white,
-                                            fontSize: 13.5,
-                                        }}
+                                        placeholder="Preferred brand (Visa/Mastercard) or instructions"
+                                        style={fieldStyle}
                                     />
                                 </div>
 
@@ -937,9 +1029,9 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                                     <div style={{ padding: "10px 12px", borderRadius: 10, background: "rgba(239,68,68,0.14)", color: "#FCA5A5", fontSize: 13 }}>
                                         <div>{error}</div>
                                         {kycRequired && (
-                                            <a href="/account?tab=kyc" style={{ display: "inline-block", marginTop: 8, padding: "6px 12px", borderRadius: 999, background: "#D2FF3A", color: "#0C0E14", fontWeight: 700, textDecoration: "none", fontSize: 12.5 }}>
+                                            <Link to="/account?tab=kyc" style={{ display: "inline-block", marginTop: 8, padding: "6px 12px", borderRadius: 999, background: "#D2FF3A", color: "#0C0E14", fontWeight: 700, textDecoration: "none", fontSize: 12.5 }}>
                                                 Complete KYC Verification →
-                                            </a>
+                                            </Link>
                                         )}
                                     </div>
                                 )}

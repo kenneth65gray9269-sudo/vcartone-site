@@ -1,5 +1,6 @@
 import { getAuthenticatedUser, getCurrentSessionHash } from "../_lib/auth"
 import { hashPassword, verifyPassword } from "../_lib/crypto"
+import { sendSecurityAlertEmail } from "../_lib/email"
 import { errorResponse, jsonResponse, readJson } from "../_lib/http"
 import type { AppContext } from "../_lib/types"
 
@@ -40,6 +41,18 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                 .prepare("UPDATE users SET password_hash = ?, password_salt = ?, updated_at = ? WHERE id = ?")
                 .bind(hash, salt, nowIso, user.id)
                 .run()
+        }
+
+        if (user.email_security_opt_in !== 0) {
+            context.waitUntil(
+                sendSecurityAlertEmail(
+                    env,
+                    user.email,
+                    user.name,
+                    "Your Vcartone password was changed",
+                    "Your account password was just updated from your Settings page and all other active sessions were signed out."
+                )
+            )
         }
 
         return jsonResponse({ ok: true, message: "Password changed. Other devices have been signed out." })

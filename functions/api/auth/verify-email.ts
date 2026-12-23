@@ -25,14 +25,13 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         if (!/^\d{6}$/.test(code)) return errorResponse("Please enter the 6-digit verification code.", 400)
 
         const user = await env.DB
-            .prepare(
-                `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`
-            )
+            .prepare(`SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`)
             .bind(email)
             .first<UserRow>()
 
-        if (!user) return errorResponse("Invalid email or verification code.", 400)
-        if (user.status !== "active") return errorResponse("This account has been suspended.", 403, "account_suspended")
+        if (!user || user.status !== "active") {
+            return errorResponse("Invalid email or verification code.", 400, "invalid_code")
+        }
 
         const verification = await env.DB
             .prepare(
@@ -44,7 +43,9 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             .bind(user.id)
             .first<{ id: string; code_hash: string; attempts: number; expires_at: string }>()
 
-        if (!verification) return errorResponse("No active verification code found. Please request a new code.", 400)
+        if (!verification) {
+            return errorResponse("Invalid or expired verification code. Please request a new code.", 400, "invalid_code")
+        }
         if (verification.attempts >= MAX_ATTEMPTS) {
             return errorResponse("Maximum attempts exceeded. Please request a new verification code.", 429, "max_attempts")
         }
@@ -67,7 +68,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             env.DB.prepare("UPDATE users SET email_verified = 1, updated_at = ? WHERE id = ?").bind(nowIso, user.id),
         ])
 
-        const session = await createSession(env.DB, user.id)
+        const session = await createSession(env.DB, user.id, request)
         const updatedUser: UserRow = { ...user, email_verified: 1, updated_at: nowIso }
 
         return jsonResponse(

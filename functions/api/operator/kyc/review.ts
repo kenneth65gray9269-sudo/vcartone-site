@@ -1,6 +1,7 @@
 import { requireAdmin } from "../../_lib/auth"
+import { getKycLimits, writeAuditLog } from "../../_lib/db"
 import { escapeHtml, renderBrandedEmail, renderSummaryTable, sendEmail } from "../../_lib/email"
-import { cleanText, errorResponse, jsonResponse, readJson } from "../../_lib/http"
+import { cleanText, errorResponse, getAppOrigin, getClientIp, jsonResponse, readJson } from "../../_lib/http"
 import type { AppContext, KycRequestRow, UserRow } from "../../_lib/types"
 
 export const onRequestPost = async (context: AppContext): Promise<Response> => {
@@ -12,8 +13,9 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         const body = await readJson(request)
         if (!body) return errorResponse("Invalid JSON request body.", 400)
 
-        const kycId = cleanText(body.kyc_id, 64)
+        const kycId = cleanText(body.kyc_id ?? body.kycId, 64)
         const decision = body.decision === "approved" || body.decision === "rejected" ? body.decision : null
+        const approvedTier = Number(body.tier) === 2 ? 2 : 1
         const note = cleanText(body.note, 400)
 
         if (!kycId) return errorResponse("Missing kyc_id.", 400)
@@ -26,7 +28,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         if (!reqRow) return errorResponse("KYC request not found.", 404)
 
         const now = new Date().toISOString()
-        const newTier = decision === "approved" ? 1 : 0
+        const newTier = decision === "approved" ? approvedTier : 0
         const newUserKycStatus = decision === "approved" ? "verified" : "rejected"
         const mergedNote = note ? (reqRow.note ? `${reqRow.note} | Review: ${note}` : `Review: ${note}`) : reqRow.note
 
@@ -40,31 +42,50 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         ])
 
         const customer = await env.DB
-            .prepare("SELECT name, email FROM users WHERE id = ? LIMIT 1")
+            .prepare("SELECT name, email, email_orders_opt_in FROM users WHERE id = ? LIMIT 1")
             .bind(reqRow.user_id)
-            .first<Pick<UserRow, "name" | "email">>()
+            .first<Pick<UserRow, "name" | "email" | "email_orders_opt_in">>()
 
-        if (customer) {
-            await sendEmail(env, {
-                to: customer.email,
-                subject: `KYC verification ${decision} — Vcartone`,
-                html: renderBrandedEmail({
-                    preheader: `Your KYC verification request was ${decision}`,
-                    badge: "KYC Review",
-                    title: decision === "approved" ? "Identity verified (Tier 1)" : "Verification update",
-                    bodyHtml: `
-                        <p style="margin:0 0 12px 0;color:#475569;font-size:15px;line-height:1.6;">Hi ${escapeHtml(customer.name)}, your identity verification request has been reviewed.</p>
-                        ${renderSummaryTable([
-                            { label: "Request ID", value: reqRow.id, monospace: true },
-                            { label: "Decision", value: decision === "approved" ? "Approved — Tier 1" : "Rejected" },
-                            { label: "Order Limit", value: decision === "approved" ? "$2,500 / order · $10,000 / 30d" : "$250 / order · $500 / 30d" },
-                        ])}
-                        ${note ? `<p style="margin:8px 0 0 0;color:#475569;font-size:14px;">Note: ${escapeHtml(note)}</p>` : ""}
-                    `,
-                }),
-                text: `Hi ${customer.name}, your KYC request ${reqRow.id} has been ${decision}. ${note ? `Note: ${note}` : ""}`,
-            })
+        const limits = getKycLimits(newTier)
+        const origin = getAppOrigin(env, request.url)
+        const tasks: Promise<unknown>[] = [
+            writeAuditLog(env.DB, {
+                actorUserId: auth.user.id,
+                actorEmail: auth.user.email,
+                action: "review_kyc",
+                targetType: "kyc",
+                targetId: reqRow.id,
+                details: { decision, kycTier: newTier, userId: reqRow.user_id },
+                ipAddress: getClientIp(request),
+            }),
+        ]
+
+        if (customer && customer.email_orders_opt_in !== 0) {
+            tasks.push(
+                sendEmail(env, {
+                    to: customer.email,
+                    subject: `KYC verification ${decision} — Vcartone`,
+                    html: renderBrandedEmail({
+                        appOrigin: origin,
+                        preheader: `Your KYC verification request was ${decision}`,
+                        badge: "KYC Review",
+                        title: decision === "approved" ? `Identity verified (Tier ${newTier})` : "Verification update",
+                        bodyHtml: `
+                            <p style="margin:0 0 12px 0;color:#475569;font-size:15px;line-height:1.6;">Hi ${escapeHtml(customer.name)}, your identity verification request has been reviewed.</p>
+                            ${renderSummaryTable([
+                                { label: "Request ID", value: reqRow.id, monospace: true },
+                                { label: "Decision", value: decision === "approved" ? `Approved — Tier ${newTier}` : "Rejected" },
+                                { label: "Order Limit", value: `$${limits.perOrderUsd.toLocaleString()} / order · $${limits.monthly30dUsd.toLocaleString()} / 30d` },
+                            ])}
+                            ${note ? `<p style="margin:8px 0 0 0;color:#475569;font-size:14px;">Note: ${escapeHtml(note)}</p>` : ""}
+                        `,
+                    }),
+                    text: `Hi ${customer.name}, your KYC request ${reqRow.id} has been ${decision} (Tier ${newTier}). ${note ? `Note: ${note}` : ""}`,
+                })
+            )
         }
+
+        context.waitUntil(Promise.all(tasks))
 
         return jsonResponse({ ok: true, kycId: reqRow.id, decision, kycTier: newTier, kycStatus: newUserKycStatus })
     } catch {

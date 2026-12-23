@@ -30,6 +30,32 @@ export function getClientIp(request: Request): string {
     )
 }
 
+export function getAppOrigin(env: Env, requestUrl?: string): string {
+    if (env.APP_ORIGIN?.trim()) {
+        try {
+            return new URL(env.APP_ORIGIN.trim()).origin
+        } catch {
+            // fall through
+        }
+    }
+    if (requestUrl) {
+        try {
+            const parsed = new URL(requestUrl)
+            if (parsed.protocol === "https:" || parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") {
+                return parsed.origin
+            }
+        } catch {
+            // fall through
+        }
+    }
+    return "https://vcartone.com"
+}
+
+export function getBasisTheoryPublicKey(env: Env): string | null {
+    const k = (env.BASIS_THEORY_PUBLIC_KEY || env.VITE_BASIS_THEORY_PUBLIC_KEY || "").trim()
+    return k || null
+}
+
 export function isValidEmail(email: string): boolean {
     if (!email || email.length > 254) return false
     return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
@@ -75,7 +101,6 @@ export function parsePaymentReference(rawHash: unknown, rawLink: unknown): { txH
     let txLink = sanitizeTxLink(rawLink)
     let txHash = sanitizeTxHash(rawHash)
 
-    // Allow users who paste a full https:// explorer link directly into the txHash field
     if (!txLink && typeof rawHash === "string" && rawHash.trim().startsWith("https://")) {
         txLink = sanitizeTxLink(rawHash)
         txHash = null
@@ -83,12 +108,7 @@ export function parsePaymentReference(rawHash: unknown, rawLink: unknown): { txH
     return { txHash, txLink }
 }
 
-export function isOriginAllowed(request: Request, env: Env): boolean {
-    const origin = request.headers.get("Origin")
-    if (!origin) {
-        return true
-    }
-
+function isSingleOriginAllowed(candidateOrigin: string, requestUrl: string, env: Env): boolean {
     const allowed = new Set<string>([
         "https://vcartone.com",
         "https://www.vcartone.com",
@@ -101,13 +121,41 @@ export function isOriginAllowed(request: Request, env: Env): boolean {
             // ignore invalid APP_ORIGIN
         }
     }
+
     try {
-        const parsed = new URL(origin)
+        const parsed = new URL(candidateOrigin)
+        const reqParsed = new URL(requestUrl)
+        if (parsed.origin === reqParsed.origin) return true
         if (allowed.has(parsed.origin)) return true
         if (parsed.protocol === "https:" && parsed.hostname.endsWith(".vcartone-site.pages.dev")) return true
-        if (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") return true
+
+        // Only allow localhost/127.0.0.1 origins when the target server itself is running locally
+        const isLocalTarget = reqParsed.hostname === "localhost" || reqParsed.hostname === "127.0.0.1"
+        if (isLocalTarget && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")) {
+            return true
+        }
         return false
     } catch {
         return false
     }
+}
+
+export function isOriginAllowed(request: Request, env: Env): boolean {
+    const origin = request.headers.get("Origin")
+    if (origin) {
+        return isSingleOriginAllowed(origin, request.url, env)
+    }
+
+    // Fallback checks when Origin header is omitted on mutating requests
+    const fetchSite = request.headers.get("Sec-Fetch-Site")
+    if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") {
+        return false
+    }
+
+    const referer = request.headers.get("Referer")
+    if (referer) {
+        return isSingleOriginAllowed(referer, request.url, env)
+    }
+
+    return true
 }

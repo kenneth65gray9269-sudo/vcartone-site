@@ -71,8 +71,8 @@ export default function HomePage() {
                     </p>
 
                     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 14, marginBottom: 42 }}>
-                        <Link to="/waitlist" className="vc-btn vc-btn-primary">
-                            Send Money Now
+                        <Link to="/login" className="vc-btn vc-btn-primary">
+                            Get Your Card Now
                             <span
                                 style={{
                                     width: 30,
@@ -382,7 +382,7 @@ export default function HomePage() {
                         Sign in to your Vcartone account or apply for a new virtual card account today.
                     </p>
                     <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 14 }}>
-                        <Link to="/waitlist" className="vc-btn vc-btn-lime">
+                        <Link to="/login" className="vc-btn vc-btn-lime">
                             Open Account / Sign In
                         </Link>
                         <Link to="/pricing" className="vc-btn vc-btn-ghost-dark">

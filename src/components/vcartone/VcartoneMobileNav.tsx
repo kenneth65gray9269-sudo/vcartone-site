@@ -1,5 +1,6 @@
 import { type CSSProperties, useEffect, useState } from "react"
 import { createPortal } from "react-dom"
+import { Link } from "react-router-dom"
 import { AUTH_EVENT, fetchSession, logoutSession, type VUser } from "./vcartoneStore"
 
 export interface VcartoneMobileNavProps {
@@ -12,16 +13,16 @@ export interface VcartoneMobileNavProps {
 const FONT = '"Satoshi", "Inter", -apple-system, BlinkMacSystemFont, sans-serif'
 
 const NAV_LINKS = [
-    { label: "Features", href: "/#how-it-works" },
-    { label: "Pricing", href: "/pricing" },
-    { label: "About", href: "/about" },
-    { label: "Blog", href: "/blog" },
-    { label: "Help", href: "/help" },
-    { label: "Contact", href: "/contact" },
+    { label: "Features", to: "/#how-it-works" },
+    { label: "Pricing", to: "/pricing" },
+    { label: "About", to: "/about" },
+    { label: "Blog", to: "/blog" },
+    { label: "Help", to: "/help" },
+    { label: "Contact", to: "/contact" },
 ]
 
 export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
-    const { loginPath = "/waitlist", style } = props
+    const { loginPath = "/login", style } = props
     const [open, setOpen] = useState(false)
     const [mounted, setMounted] = useState(false)
     const [sessionUser, setSessionUser] = useState<VUser | null>(null)
@@ -92,9 +93,9 @@ export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
                 }}
             >
                 {NAV_LINKS.map((item) => (
-                    <a
-                        key={item.href}
-                        href={item.href}
+                    <Link
+                        key={item.to}
+                        to={item.to}
                         onClick={closeMenu}
                         style={{
                             display: "flex",
@@ -110,16 +111,41 @@ export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
                     >
                         <span>{item.label}</span>
                         <span style={{ color: "#939BAC", fontSize: 14 }}>→</span>
-                    </a>
+                    </Link>
                 ))}
 
                 {sessionUser ? (
                     <>
-                        <a
-                            href="/account"
+                        {sessionUser.role === "admin" && (
+                            <Link
+                                to="/ops"
+                                onClick={closeMenu}
+                                style={{
+                                    marginTop: 8,
+                                    display: "flex",
+                                    alignItems: "center",
+                                    justifyContent: "center",
+                                    width: "100%",
+                                    minHeight: 44,
+                                    boxSizing: "border-box",
+                                    padding: "11px 20px",
+                                    borderRadius: 999,
+                                    background: "rgba(56, 113, 235, 0.22)",
+                                    border: "1px solid rgba(97, 141, 237, 0.45)",
+                                    color: "#A7C3FF",
+                                    fontSize: 14.5,
+                                    fontWeight: 700,
+                                    textDecoration: "none",
+                                }}
+                            >
+                                Ops Console
+                            </Link>
+                        )}
+                        <Link
+                            to="/account"
                             onClick={closeMenu}
                             style={{
-                                marginTop: 12,
+                                marginTop: 10,
                                 display: "flex",
                                 alignItems: "center",
                                 justifyContent: "center",
@@ -136,7 +162,7 @@ export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
                             }}
                         >
                             My Account ({sessionUser.name.split(" ")[0]})
-                        </a>
+                        </Link>
                         <button
                             type="button"
                             onClick={() => {
@@ -165,8 +191,8 @@ export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
                         </button>
                     </>
                 ) : (
-                    <a
-                        href={loginPath}
+                    <Link
+                        to={loginPath}
                         onClick={closeMenu}
                         style={{
                             marginTop: 12,
@@ -186,7 +212,7 @@ export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
                         }}
                     >
                         Sign In
-                    </a>
+                    </Link>
                 )}
             </div>
         </div>

@@ -1,5 +1,9 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /ops
+Disallow: /account
+Disallow: /login
+Disallow: /waitlist
 
 Sitemap: https://vcartone.com/sitemap.xml

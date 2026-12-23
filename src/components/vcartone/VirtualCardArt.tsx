@@ -654,7 +654,7 @@ export function VirtualCardArt({
 
     useEffect(() => {
         if (!revealed) return
-        setSecondsLeft(30)
+        setSecondsLeft(45)
         const interval = window.setInterval(() => {
             setSecondsLeft((prev) => {
                 if (prev <= 1) {
@@ -693,7 +693,7 @@ export function VirtualCardArt({
                     readOnly: true,
                     layout: "inline",
                     showToggle: false,
-                    allowClipboard: false,
+                    allowClipboard: true,
                     number: { display: "visible", label: false },
                     expiration: { display: "visible", label: "EXP" },
                     cvc: { display: "visible", label: "CVV" },

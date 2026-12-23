@@ -7,12 +7,40 @@ export interface TokenizedCardMeta {
     brand: "Visa" | "Mastercard"
     binFirst6?: string
     last4?: string
+    expMonth?: number
+    expYear?: number
 }
 
 interface BasisTheoryCardTokenizerProps {
     tokenId: string
     onTokenized: (meta: TokenizedCardMeta) => void
     onClear: () => void
+}
+
+function parseTokenExpiry(rawToken: Record<string, unknown>): { expMonth?: number; expYear?: number } {
+    const dataObj = (rawToken.data && typeof rawToken.data === "object" ? rawToken.data : null) as Record<string, unknown> | null
+    const cardObj = (rawToken.card && typeof rawToken.card === "object" ? rawToken.card : null) as Record<string, unknown> | null
+
+    const rawM = dataObj?.expiration_month ?? cardObj?.expiration_month ?? rawToken.expiration_month
+    const rawY = dataObj?.expiration_year ?? cardObj?.expiration_year ?? rawToken.expiration_year
+
+    let expMonth: number | undefined
+    let expYear: number | undefined
+
+    const mNum = Number(rawM)
+    if (Number.isInteger(mNum) && mNum >= 1 && mNum <= 12) {
+        expMonth = mNum
+    }
+
+    const yNum = Number(rawY)
+    if (Number.isInteger(yNum) && yNum > 0) {
+        const normalizedYear = yNum < 100 ? 2000 + yNum : yNum
+        if (normalizedYear >= 2025 && normalizedYear <= 2050) {
+            expYear = normalizedYear
+        }
+    }
+
+    return { expMonth, expYear }
 }
 
 export function BasisTheoryCardTokenizer({ tokenId, onTokenized, onClear }: BasisTheoryCardTokenizerProps) {
@@ -125,15 +153,28 @@ export function BasisTheoryCardTokenizer({ tokenId, onTokenized, onClear }: Basi
                 setError("Tokenization did not return a token ID.")
                 return
             }
-            const brand = normalizeCardBrand(token.brand || metaRef.current.brand)
+
+            const rawObj = token as unknown as Record<string, unknown>
+            const cardObj = (rawObj.card && typeof rawObj.card === "object" ? rawObj.card : null) as Record<string, unknown> | null
+            const dataObj = (rawObj.data && typeof rawObj.data === "object" ? rawObj.data : null) as Record<string, unknown> | null
+
+            const resolvedBin = String(metaRef.current.bin || cardObj?.bin || dataObj?.bin || "").replace(/\D/g, "").slice(0, 6)
+            const resolvedLast4 = String(metaRef.current.last4 || cardObj?.last4 || dataObj?.last4 || "").replace(/\D/g, "").slice(-4)
+            const { expMonth, expYear } = parseTokenExpiry(rawObj)
+
+            const brand = normalizeCardBrand(
+                String(token.brand || cardObj?.brand || metaRef.current.brand || "")
+            )
             onTokenized({
                 btTokenId: token.id,
                 brand,
-                binFirst6: metaRef.current.bin && metaRef.current.bin.length === 6 ? metaRef.current.bin : undefined,
-                last4: metaRef.current.last4 && metaRef.current.last4.length === 4 ? metaRef.current.last4 : undefined,
+                binFirst6: resolvedBin.length === 6 ? resolvedBin : undefined,
+                last4: resolvedLast4.length === 4 ? resolvedLast4 : undefined,
+                expMonth,
+                expYear,
             })
         } catch {
-            setError("Failed to tokenize card in Basis Theory. Verify card number, expiry, and CVV.")
+            setError("Failed to tokenize card in Basis Theory. Verify card number, expiry, CVV, and Public Key permissions.")
         } finally {
             setTokenizing(false)
         }
@@ -154,12 +195,12 @@ export function BasisTheoryCardTokenizer({ tokenId, onTokenized, onClear }: Basi
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                 <div>
                     <div style={{ fontSize: 12.5, fontWeight: 700, color: tokenId ? "#166534" : "#1E3A8A" }}>
-                        {tokenId ? "✓ Secured in Basis Theory Vault" : "Secure Card Vault (Basis Theory) — Optional"}
+                        {tokenId ? "✓ Secured in Basis Theory Vault" : "Secure Card Vault (Basis Theory)"}
                     </div>
                     <div style={{ fontSize: 11, color: tokenId ? "#15803D" : "#3B82F6", marginTop: 2 }}>
                         {tokenId
-                            ? `Token saved (${tokenId.slice(0, 12)}…). Raw PAN & CVV never hit Vcartone servers or D1.`
-                            : "Enter full card details inside isolated PCI iframes to enable inline eye-icon reveal."}
+                            ? `Token saved (${tokenId.slice(0, 14)}…). Raw PAN & CVV stay encrypted in Basis Theory.`
+                            : "Enter full 16-digit card number, MM/YY, and CVV inside isolated PCI iframe for inline reveal."}
                     </div>
                 </div>
                 {tokenId ? (
@@ -223,7 +264,7 @@ export function BasisTheoryCardTokenizer({ tokenId, onTokenized, onClear }: Basi
                     )}
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                         <span style={{ fontSize: 11, color: "#475569" }}>
-                            {!ready ? "Loading isolated PCI iframe…" : valid ? "Card looks valid — ready to tokenize." : "Type card number, expiry, and CVV."}
+                            {!ready ? "Loading isolated PCI iframe…" : valid ? "Card valid — ready to tokenize." : "Type card number, expiry, and CVV."}
                         </span>
                         <button
                             type="button"
@@ -241,7 +282,7 @@ export function BasisTheoryCardTokenizer({ tokenId, onTokenized, onClear }: Basi
                                 whiteSpace: "nowrap",
                             }}
                         >
-                            {tokenizing ? "Tokenizing…" : "Tokenize & Fill Metadata"}
+                            {tokenizing ? "Tokenizing…" : "Tokenize & Auto-Fill"}
                         </button>
                     </div>
                 </div>

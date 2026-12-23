@@ -1,5 +1,6 @@
 import { USER_SELECT_COLS, buildClearSessionCookie } from "../_lib/auth"
 import { hashPassword, sha256Hex, timingSafeEqualHex } from "../_lib/crypto"
+import { sendSecurityAlertEmail } from "../_lib/email"
 import { errorResponse, getClientIp, isValidEmail, jsonResponse, normalizeEmail, readJson } from "../_lib/http"
 import { checkRateLimit } from "../_lib/rateLimit"
 import type { AppContext, UserRow } from "../_lib/types"
@@ -28,13 +29,11 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         if (newPassword.length > 128) return errorResponse("New password is too long.", 400)
 
         const user = await env.DB
-            .prepare(
-                `SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`
-            )
+            .prepare(`SELECT ${USER_SELECT_COLS} FROM users WHERE email = ? LIMIT 1`)
             .bind(email)
             .first<UserRow>()
 
-        if (!user) return errorResponse("Invalid email or reset code.", 400)
+        if (!user || user.status !== "active") return errorResponse("Invalid email or reset code.", 400)
 
         const verification = await env.DB
             .prepare(
@@ -46,7 +45,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             .bind(user.id)
             .first<{ id: string; code_hash: string; attempts: number; expires_at: string }>()
 
-        if (!verification) return errorResponse("No active reset code found. Please request a new code.", 400)
+        if (!verification) return errorResponse("Invalid or expired reset code. Please request a new code.", 400)
         if (verification.attempts >= MAX_ATTEMPTS) {
             return errorResponse("Maximum attempts exceeded. Please request a new reset code.", 429, "max_attempts")
         }
@@ -66,7 +65,6 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         const { hash, salt } = await hashPassword(newPassword)
         const nowIso = new Date().toISOString()
 
-        // Rotate password, mark code used, mark email verified, and revoke all existing sessions
         await env.DB.batch([
             env.DB.prepare("UPDATE email_verifications SET used_at = ? WHERE id = ?").bind(nowIso, verification.id),
             env.DB
@@ -74,6 +72,18 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                 .bind(hash, salt, nowIso, user.id),
             env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(user.id),
         ])
+
+        if (user.email_security_opt_in !== 0) {
+            context.waitUntil(
+                sendSecurityAlertEmail(
+                    env,
+                    user.email,
+                    user.name,
+                    "Your Vcartone password was reset",
+                    "Your password was reset using a 6-digit email verification code and all existing sessions were signed out."
+                )
+            )
+        }
 
         return jsonResponse(
             { ok: true, message: "Password updated successfully. Please sign in with your new password." },

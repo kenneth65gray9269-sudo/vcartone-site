@@ -1,6 +1,6 @@
 import { generateId } from "./_lib/crypto"
 import { escapeHtml, renderBrandedEmail, renderSummaryTable, sendEmail } from "./_lib/email"
-import { cleanText, errorResponse, getClientIp, isValidEmail, jsonResponse, normalizeEmail, readJson } from "./_lib/http"
+import { cleanText, errorResponse, getAppOrigin, getClientIp, isValidEmail, jsonResponse, normalizeEmail, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext } from "./_lib/types"
 
@@ -36,36 +36,39 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             .run()
 
         const notifyTo = env.CONTACT_NOTIFY_TO?.trim() || "info@vcartone.com"
+        const origin = getAppOrigin(env, request.url)
         const safeMessage = escapeHtml(message).replace(/\n/g, "<br/>")
 
-        const emailResult = await sendEmail(env, {
-            to: notifyTo,
-            replyTo: email,
-            subject: `[Vcartone Contact] ${topic} — ${name}`,
-            html: renderBrandedEmail({
-                preheader: `New contact message from ${name}`,
-                badge: "Contact Form",
-                title: "New contact message",
-                bodyHtml: `
-                    ${renderSummaryTable([
-                        { label: "Message ID", value: id, monospace: true },
-                        { label: "Name", value: name },
-                        { label: "Email", value: email },
-                        { label: "Topic", value: topic },
-                    ])}
-                    <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;color:#0F172A;font-size:14px;line-height:1.6;">
-                        ${safeMessage}
-                    </div>
-                `,
-            }),
-            text: `New contact message (${id})\nName: ${name}\nEmail: ${email}\nTopic: ${topic}\n\n${message}\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
-        })
+        context.waitUntil(
+            sendEmail(env, {
+                to: notifyTo,
+                replyTo: email,
+                subject: `[Vcartone Contact] ${topic} — ${name}`,
+                html: renderBrandedEmail({
+                    appOrigin: origin,
+                    preheader: `New contact message from ${name}`,
+                    badge: "Contact Form",
+                    title: "New contact message",
+                    bodyHtml: `
+                        ${renderSummaryTable([
+                            { label: "Message ID", value: id, monospace: true },
+                            { label: "Name", value: name },
+                            { label: "Email", value: email },
+                            { label: "Topic", value: topic },
+                        ])}
+                        <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:14px 16px;color:#0F172A;font-size:14px;line-height:1.6;">
+                            ${safeMessage}
+                        </div>
+                    `,
+                }),
+                text: `New contact message (${id})\nName: ${name}\nEmail: ${email}\nTopic: ${topic}\n\n${message}`,
+            })
+        )
 
         return jsonResponse(
             {
                 ok: true,
                 id,
-                emailForwarded: emailResult.sent,
                 message: "Your message has been received. Our team will reply to you at " + email + ".",
             },
             201

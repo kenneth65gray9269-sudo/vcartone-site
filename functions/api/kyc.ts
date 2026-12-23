@@ -1,12 +1,12 @@
 import { getAuthenticatedUser } from "./_lib/auth"
 import { generateId } from "./_lib/crypto"
 import { getKycLimits, getRolling30DayOrderTotal } from "./_lib/db"
-import { renderBrandedEmail, renderSummaryTable, sendEmail } from "./_lib/email"
-import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "./_lib/http"
+import { renderBrandedEmail, renderPrimaryButton, renderSummaryTable, sendEmail } from "./_lib/email"
+import { cleanText, errorResponse, getAppOrigin, getClientIp, jsonResponse, readJson } from "./_lib/http"
 import { checkRateLimit } from "./_lib/rateLimit"
 import type { AppContext, KycRequestRow } from "./_lib/types"
 
-const ALLOWED_DOC_TYPES = new Set(["passport", "national_id", "drivers_license"])
+const ALLOWED_DOC_TYPES = new Set(["passport", "national_id", "drivers_license", "business_registration"])
 
 export const onRequestGet = async (context: AppContext): Promise<Response> => {
     const { request, env } = context
@@ -69,7 +69,9 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         const fullName = cleanText(body.fullName, 120)
         const country = cleanText(body.country, 80)
         const docType = cleanText(body.docType, 40)
-        const note = cleanText(body.note, 500)
+        const requestedTier = Number(body.requestedTier) === 2 ? 2 : 1
+        const userNote = cleanText(body.note, 450)
+        const note = requestedTier === 2 ? `[Tier 2 Business/VIP] ${userNote}`.trim() : userNote
 
         if (fullName.length < 2) return errorResponse("Please enter your legal full name.", 400)
         if (country.length < 2) return errorResponse("Please enter your country of residence.", 400)
@@ -77,6 +79,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
 
         const id = generateId("kyc")
         const now = new Date().toISOString()
+        const nextUserStatus = (user.kyc_tier ?? 0) >= 1 ? user.kyc_status : "pending"
 
         await env.DB.batch([
             env.DB
@@ -86,33 +89,39 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                 )
                 .bind(id, user.id, fullName, country, docType, note || null, now, now),
             env.DB
-                .prepare("UPDATE users SET kyc_status = 'pending', updated_at = ? WHERE id = ?")
-                .bind(now, user.id),
+                .prepare("UPDATE users SET kyc_status = ?, updated_at = ? WHERE id = ?")
+                .bind(nextUserStatus, now, user.id),
         ])
 
         const notifyTo = env.CONTACT_NOTIFY_TO?.trim() || "info@vcartone.com"
-        await sendEmail(env, {
-            to: notifyTo,
-            replyTo: user.email,
-            subject: `[Vcartone KYC Request] ${id} — ${fullName}`,
-            html: renderBrandedEmail({
-                preheader: `New KYC verification request ${id}`,
-                badge: "KYC Review",
-                title: "New KYC verification request",
-                bodyHtml: `
-                    ${renderSummaryTable([
-                        { label: "Request ID", value: id, monospace: true },
-                        { label: "Account", value: user.email },
-                        { label: "Full Name", value: fullName },
-                        { label: "Country", value: country },
-                        { label: "Document Type", value: docType },
-                        { label: "Note", value: note || "—" },
-                    ])}
-                    <p style="margin:12px 0 0 0;color:#64748B;font-size:12.5px;line-height:1.5;">Only non-sensitive metadata is stored in the database. No raw government ID images are retained.</p>
-                `,
-            }),
-            text: `New KYC Request (${id})\nAccount: ${user.email}\nName: ${fullName}\nCountry: ${country}\nDoc Type: ${docType}\nNote: ${note || "-"}\n\n© 2020–2026 Vcartone · vcartone.com · info@vcartone.com · support@vcartone.com`,
-        })
+        const origin = getAppOrigin(env, request.url)
+
+        context.waitUntil(
+            sendEmail(env, {
+                to: notifyTo,
+                replyTo: user.email,
+                subject: `[Vcartone KYC Request — Tier ${requestedTier}] ${id} — ${fullName}`,
+                html: renderBrandedEmail({
+                    appOrigin: origin,
+                    preheader: `New Tier ${requestedTier} KYC verification request ${id}`,
+                    badge: "KYC Review",
+                    title: `New Tier ${requestedTier} KYC request`,
+                    bodyHtml: `
+                        ${renderSummaryTable([
+                            { label: "Request ID", value: id, monospace: true },
+                            { label: "Requested Tier", value: `Tier ${requestedTier}` },
+                            { label: "Account", value: user.email },
+                            { label: "Full Name", value: fullName },
+                            { label: "Country", value: country },
+                            { label: "Document Type", value: docType },
+                            { label: "Note", value: note || "—" },
+                        ])}
+                        ${renderPrimaryButton("Review in Staff Portal", `${origin}/ops`)}
+                    `,
+                }),
+                text: `New KYC Request (${id}) — Tier ${requestedTier}\nAccount: ${user.email}\nName: ${fullName}\nCountry: ${country}\nDoc Type: ${docType}\nNote: ${note || "-"}`,
+            })
+        )
 
         return jsonResponse(
             {
@@ -126,7 +135,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                     status: "pending",
                     createdAt: now,
                 },
-                message: "Verification request submitted for manual review.",
+                message: `Tier ${requestedTier} verification request submitted for manual review.`,
             },
             201
         )

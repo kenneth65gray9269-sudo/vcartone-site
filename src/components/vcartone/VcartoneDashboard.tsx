@@ -1,4 +1,4 @@
-import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useState } from "react"
+import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearchParams } from "react-router-dom"
 import QRCode from "qrcode"
 import {
@@ -8,6 +8,7 @@ import {
     type VCard,
     type VDashboardData,
     type VKycRequest,
+    type VOrder,
     type VSessionInfo,
     type VTicket,
     type VTransaction,
@@ -89,7 +90,7 @@ const NAV_MAIN: NavItem[] = [
     {
         key: "cards",
         label: "My Cards",
-        subtitle: "View issued virtual cards, masked numbers, and spending limits.",
+        subtitle: "View issued cards, billing address & ZIP code, reveal details, freeze, or top up.",
         icon: (
             <Icon>
                 <rect x="2" y="5" width="20" height="14" rx="2.5" />
@@ -111,7 +112,7 @@ const NAV_MAIN: NavItem[] = [
     {
         key: "orders",
         label: "Orders",
-        subtitle: "Track your submitted card orders and payment verification status.",
+        subtitle: "Track submitted card orders, attach payment TX hashes, or cancel unpaid drafts.",
         icon: (
             <Icon>
                 <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
@@ -126,7 +127,7 @@ const NAV_ACCOUNT: NavItem[] = [
     {
         key: "kyc",
         label: "KYC & Limits",
-        subtitle: "Compare account tiers and request manual identity verification.",
+        subtitle: "Compare Tier 0, Tier 1, and Tier 2 VIP limits and request verification.",
         icon: (
             <Icon>
                 <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
@@ -137,7 +138,7 @@ const NAV_ACCOUNT: NavItem[] = [
     {
         key: "tickets",
         label: "Support",
-        subtitle: "Open a ticket or follow up on an existing order inquiry.",
+        subtitle: "Open a support ticket or reply directly to our team.",
         icon: (
             <Icon>
                 <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
@@ -151,7 +152,7 @@ const NAV_ACCOUNT: NavItem[] = [
         icon: (
             <Icon>
                 <circle cx="12" cy="12" r="3" />
-                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06-.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
             </Icon>
         ),
     },
@@ -159,14 +160,27 @@ const NAV_ACCOUNT: NavItem[] = [
 
 const ALL_NAV = [...NAV_MAIN, ...NAV_ACCOUNT]
 
-function pickCardTheme(brand: "Visa" | "Mastercard", label: string, index: number): VirtualCardTheme {
-    const l = label.toLowerCase()
+function pickCardTheme(c: VCard, index: number): VirtualCardTheme {
+    const m = (c.cardModel || "").toLowerCase()
+    const l = c.label.toLowerCase()
+    if (m === "vip" || l.includes("black elite") || l.includes("vip")) return "vip-black-gold"
+    if (m === "metal" || l.includes("titanium") || l.includes("metal")) return "titanium-metal"
+    if (m === "physical" || l.includes("physical")) return "physical-silver"
+    if (l.includes("corporate") || l.includes("business")) return "corporate-sapphire"
+    if (l.includes("ai") || l.includes("ads")) return "ai-cobalt"
+    if (l.includes("travel") || l.includes("emerald") || l.includes("global")) return "travel-emerald"
+    if (l.includes("plus") || l.includes("premium") || l.includes("indigo")) return "plus-indigo"
     if (l.includes("lite") || l.includes("basic") || l.includes("crimson")) return "crimson-lite"
-    if (l.includes("obsidian") || l.includes("pro") || l.includes("metal") || l.includes("vip")) return "obsidian-pro"
-    if (l.includes("emerald") || l.includes("global") || l.includes("travel")) return "emerald-global"
-    if (l.includes("premium") || l.includes("plus") || l.includes("indigo")) return "indigo-premium"
-    if (brand === "Mastercard") return index % 2 === 0 ? "obsidian-pro" : "emerald-global"
+    if (c.brand === "Mastercard") return index % 2 === 0 ? "obsidian-pro" : "emerald-global"
     return index % 2 === 0 ? "indigo-premium" : "crimson-lite"
+}
+
+function cardTierBadge(c: VCard): string {
+    if (c.isReloadable === false || c.cardModel === "gift_onetime") return "ONE-TIME"
+    if (c.cardModel === "vip") return "PRIVATE VIP"
+    if (c.cardModel === "metal") return "METAL"
+    if (c.cardModel === "physical") return "PHYSICAL"
+    return "VIRTUAL"
 }
 
 function initialsOf(name: string): string {
@@ -213,22 +227,36 @@ function Pill({ label, status }: { label: string; status: string }) {
     )
 }
 
+/**
+ * Escapes CSV cell against Excel/Sheets formula injection (=, +, -, @, \t, \r) and wraps in quotes.
+ */
+function csvSafeCell(val: string | number | null | undefined, isNumeric = false): string {
+    if (val === null || val === undefined) return '""'
+    if (isNumeric) return String(val)
+    let str = String(val)
+    if (/^[=+\-@\t\r]/.test(str)) {
+        str = `'${str}`
+    }
+    return `"${str.replace(/"/g, '""')}"`
+}
+
 function exportTransactionsCsv(rows: VTransaction[]) {
-    const headers = ["id", "order_id", "type", "amount_usd", "currency", "network", "tx_hash", "status", "description", "created_at"]
+    const headers = ["id", "order_id", "card_id", "type", "amount_usd", "currency", "network", "tx_hash", "status", "description", "created_at"]
     const csvLines = [
         headers.join(","),
         ...rows.map((r) =>
             [
-                r.id,
-                r.orderId || "",
-                r.type,
-                r.amountUsd.toFixed(2),
-                r.currency,
-                r.network || "",
-                r.txHash || "",
-                r.status,
-                `"${(r.description || "").replace(/"/g, '""')}"`,
-                r.createdAt,
+                csvSafeCell(r.id),
+                csvSafeCell(r.orderId || ""),
+                csvSafeCell(r.cardId || ""),
+                csvSafeCell(r.type),
+                csvSafeCell(r.amountUsd.toFixed(2), true),
+                csvSafeCell(r.currency),
+                csvSafeCell(r.network || ""),
+                csvSafeCell(r.txHash || ""),
+                csvSafeCell(r.status),
+                csvSafeCell(r.description || ""),
+                csvSafeCell(r.createdAt),
             ].join(",")
         ),
     ]
@@ -244,6 +272,122 @@ function exportTransactionsCsv(rows: VTransaction[]) {
 function truncateHash(hash: string): string {
     if (hash.length <= 18) return hash
     return `${hash.slice(0, 10)}…${hash.slice(-6)}`
+}
+
+function formatBillingBlock(c: VCard): string {
+    const cityLine = [c.billingCity, c.billingState, c.billingZip].filter(Boolean).join(", ")
+    return [c.cardholderName, c.billingAddress, cityLine, c.billingCountry].filter(Boolean).join("\n")
+}
+
+function CardBillingBox({ cardItem }: { cardItem: VCard }) {
+    const [copiedKey, setCopiedKey] = useState<"" | "zip" | "addr">("")
+    const hasBilling = Boolean(
+        cardItem.billingAddress ||
+            cardItem.billingCity ||
+            cardItem.billingState ||
+            cardItem.billingZip ||
+            cardItem.billingCountry ||
+            cardItem.issuerNotes
+    )
+
+    if (!hasBilling) return null
+
+    const cityStateZip = [
+        cardItem.billingCity,
+        [cardItem.billingState, cardItem.billingZip].filter(Boolean).join(" "),
+    ]
+        .filter(Boolean)
+        .join(", ")
+
+    const copyText = (text: string, key: "zip" | "addr") => {
+        navigator.clipboard
+            ?.writeText(text)
+            .then(() => {
+                setCopiedKey(key)
+                window.setTimeout(() => setCopiedKey(""), 1600)
+            })
+            .catch(() => {})
+    }
+
+    return (
+        <div
+            style={{
+                padding: "11px 13px",
+                borderRadius: 12,
+                background: C.surfaceMuted,
+                border: `1px solid ${C.border}`,
+                display: "flex",
+                flexDirection: "column",
+                gap: 7,
+                fontSize: 12.5,
+            }}
+        >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+                    Card Billing Address &amp; ZIP
+                </span>
+                <div style={{ display: "inline-flex", gap: 6 }}>
+                    {cardItem.billingZip && (
+                        <button
+                            type="button"
+                            onClick={() => copyText(cardItem.billingZip || "", "zip")}
+                            style={{
+                                padding: "3px 8px",
+                                borderRadius: 7,
+                                border: `1px solid ${C.primaryBorder}`,
+                                background: C.primarySoft,
+                                color: C.primary,
+                                fontSize: 11,
+                                fontWeight: 700,
+                                cursor: "pointer",
+                                fontFamily: C.font,
+                            }}
+                        >
+                            {copiedKey === "zip" ? "✓ ZIP Copied" : `Copy ZIP (${cardItem.billingZip})`}
+                        </button>
+                    )}
+                    {(cardItem.billingAddress || cityStateZip) && (
+                        <button
+                            type="button"
+                            onClick={() => copyText(formatBillingBlock(cardItem), "addr")}
+                            style={{
+                                padding: "3px 8px",
+                                borderRadius: 7,
+                                border: `1px solid ${C.border}`,
+                                background: C.surface,
+                                color: C.ink,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                cursor: "pointer",
+                                fontFamily: C.font,
+                            }}
+                        >
+                            {copiedKey === "addr" ? "✓ Address Copied" : "Copy Full Billing"}
+                        </button>
+                    )}
+                </div>
+            </div>
+
+            <div style={{ color: C.ink, lineHeight: 1.5 }}>
+                {cardItem.billingAddress && <div style={{ fontWeight: 600 }}>{cardItem.billingAddress}</div>}
+                {cityStateZip && <div>{cityStateZip}</div>}
+                {cardItem.billingCountry && <div style={{ color: C.muted }}>{cardItem.billingCountry}</div>}
+            </div>
+
+            {cardItem.issuerNotes && (
+                <div
+                    style={{
+                        paddingTop: 6,
+                        borderTop: `1px solid ${C.borderSoft}`,
+                        fontSize: 12,
+                        color: C.text,
+                    }}
+                >
+                    <strong>Note:</strong> {cardItem.issuerNotes}
+                </div>
+            )}
+        </div>
+    )
 }
 
 const TOPUP_NETWORKS = [
@@ -268,11 +412,14 @@ export default function VcartoneDashboard() {
     const [txType, setTxType] = useState("")
     const [txStatus, setTxStatus] = useState("")
     const [txQuery, setTxQuery] = useState("")
+    const txAbortRef = useRef<AbortController | null>(null)
+    const txDebounceRef = useRef<number | null>(null)
 
     const [kycRequests, setKycRequests] = useState<VKycRequest[]>([])
     const [kycFullName, setKycFullName] = useState("")
     const [kycCountry, setKycCountry] = useState("")
     const [kycDocType, setKycDocType] = useState("passport")
+    const [kycTargetTier, setKycTargetTier] = useState<"1" | "2">("1")
     const [kycNote, setKycNote] = useState("")
 
     const [tickets, setTickets] = useState<VTicket[]>([])
@@ -280,6 +427,7 @@ export default function VcartoneDashboard() {
     const [tktCategory, setTktCategory] = useState("order_followup")
     const [tktOrderId, setTktOrderId] = useState("")
     const [tktMessage, setTktMessage] = useState("")
+    const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({})
 
     const [sessions, setSessions] = useState<VSessionInfo[]>([])
     const [profileName, setProfileName] = useState("")
@@ -292,6 +440,10 @@ export default function VcartoneDashboard() {
     const [busy, setBusy] = useState(false)
     const [msg, setMsg] = useState("")
     const [err, setErr] = useState("")
+
+    // Attach TX Hash modal/inline state for awaiting_payment orders
+    const [payingOrder, setPayingOrder] = useState<VOrder | null>(null)
+    const [orderTxInput, setOrderTxInput] = useState("")
 
     const [topupCard, setTopupCard] = useState<VCard | null>(null)
     const [topupAmount, setTopupAmount] = useState("50")
@@ -381,12 +533,23 @@ export default function VcartoneDashboard() {
         setOptSecurity(res.data.user.emailSecurityOptIn !== false)
         setOptMarketing(Boolean(res.data.user.emailMarketingOptIn))
         setKycFullName((prev) => prev || res.data.user.name)
+        if ((res.data.kyc?.tier ?? 0) >= 1) {
+            setKycTargetTier("2")
+        }
         setLoading(false)
     }
 
     useEffect(() => {
         void loadDashboard()
     }, [])
+
+    // Sync URL ?tab= changes (e.g. clicking View My Orders)
+    useEffect(() => {
+        const paramTab = searchParams.get("tab") as TabKey | null
+        if (paramTab && ALL_NAV.some((t) => t.key === paramTab) && paramTab !== tab) {
+            setTab(paramTab)
+        }
+    }, [searchParams])
 
     useEffect(() => {
         if (!data) return
@@ -415,12 +578,82 @@ export default function VcartoneDashboard() {
     }
 
     const loadFilteredTransactions = async (typeVal: string, statusVal: string, qVal: string) => {
+        txAbortRef.current?.abort()
+        const controller = new AbortController()
+        txAbortRef.current = controller
+
         const params = new URLSearchParams()
         if (typeVal) params.set("type", typeVal)
         if (statusVal) params.set("status", statusVal)
         if (qVal.trim()) params.set("q", qVal.trim())
-        const res = await apiRequest<{ transactions?: VTransaction[] }>(`/api/transactions?${params.toString()}`)
-        if (res.ok) setTxList(res.data.transactions || [])
+        const res = await apiRequest<{ transactions?: VTransaction[] }>(`/api/transactions?${params.toString()}`, {
+            signal: controller.signal,
+        })
+        if (res.ok && !controller.signal.aborted) {
+            setTxList(res.data.transactions || [])
+        }
+    }
+
+    const scheduleTxSearch = (typeVal: string, statusVal: string, qVal: string) => {
+        if (txDebounceRef.current) window.clearTimeout(txDebounceRef.current)
+        txDebounceRef.current = window.setTimeout(() => {
+            void loadFilteredTransactions(typeVal, statusVal, qVal)
+        }, 240)
+    }
+
+    const handleToggleCardStatus = async (c: VCard) => {
+        const nextStatus = c.status === "frozen" ? "active" : "frozen"
+        setBusy(true)
+        setErr("")
+        setMsg("")
+        const res = await apiRequest<{ card?: VCard; message?: string }>("/api/cards", {
+            method: "PATCH",
+            body: JSON.stringify({ cardId: c.id, status: nextStatus }),
+        })
+        setBusy(false)
+        if (!res.ok) return setErr(res.error || "Unable to update card status.")
+        setMsg(res.data.message || `Card ${nextStatus === "frozen" ? "frozen" : "unfrozen"}.`)
+        await loadDashboard()
+    }
+
+    const handleAttachOrderTx = async (e: FormEvent) => {
+        e.preventDefault()
+        if (!payingOrder) return
+        const trimmed = orderTxInput.trim()
+        if (!trimmed) return setErr("Please paste your transaction hash or https:// explorer link.")
+        const isUrl = /^https:\/\//i.test(trimmed)
+        setBusy(true)
+        setErr("")
+        setMsg("")
+        const res = await apiRequest<{ order?: VOrder; message?: string }>("/api/orders", {
+            method: "PATCH",
+            body: JSON.stringify({
+                orderId: payingOrder.id,
+                action: "submit_tx",
+                txHash: isUrl ? undefined : trimmed,
+                txLink: isUrl ? trimmed : undefined,
+            }),
+        })
+        setBusy(false)
+        if (!res.ok) return setErr(res.error || "Unable to save payment proof.")
+        setMsg(res.data.message || "Payment proof submitted for verification.")
+        setPayingOrder(null)
+        setOrderTxInput("")
+        await loadDashboard()
+    }
+
+    const handleCancelOrder = async (o: VOrder) => {
+        setBusy(true)
+        setErr("")
+        setMsg("")
+        const res = await apiRequest<{ message?: string }>("/api/orders", {
+            method: "PATCH",
+            body: JSON.stringify({ orderId: o.id, action: "cancel" }),
+        })
+        setBusy(false)
+        if (!res.ok) return setErr(res.error || "Unable to cancel order.")
+        setMsg(res.data.message || `Order ${o.id} cancelled.`)
+        await loadDashboard()
     }
 
     const handleKycSubmit = async (e: FormEvent) => {
@@ -430,7 +663,13 @@ export default function VcartoneDashboard() {
         setBusy(true)
         const res = await apiRequest<{ message?: string }>("/api/kyc", {
             method: "POST",
-            body: JSON.stringify({ fullName: kycFullName, country: kycCountry, docType: kycDocType, note: kycNote }),
+            body: JSON.stringify({
+                fullName: kycFullName,
+                country: kycCountry,
+                docType: kycDocType,
+                requestedTier: Number(kycTargetTier),
+                note: kycNote,
+            }),
         })
         setBusy(false)
         if (!res.ok) return setErr(res.error || "Unable to submit KYC request.")
@@ -451,10 +690,27 @@ export default function VcartoneDashboard() {
         })
         setBusy(false)
         if (!res.ok) return setErr(res.error || "Unable to submit support ticket.")
-        setMsg("Support ticket created. Our team will reply via email.")
+        setMsg("Support ticket created. You can view and reply to updates right here.")
         setTktSubject("")
         setTktOrderId("")
         setTktMessage("")
+        const [tRes] = await Promise.all([apiRequest<{ tickets?: VTicket[] }>("/api/tickets"), loadDashboard()])
+        if (tRes.ok) setTickets(tRes.data.tickets || [])
+    }
+
+    const handleTicketReply = async (ticketId: string) => {
+        const draft = (replyDrafts[ticketId] || "").trim()
+        if (!draft) return
+        setBusy(true)
+        setErr("")
+        setMsg("")
+        const res = await apiRequest("/api/tickets", {
+            method: "POST",
+            body: JSON.stringify({ ticketId, message: draft }),
+        })
+        setBusy(false)
+        if (!res.ok) return setErr(res.error || "Unable to send reply.")
+        setReplyDrafts((prev) => ({ ...prev, [ticketId]: "" }))
         const tRes = await apiRequest<{ tickets?: VTicket[] }>("/api/tickets")
         if (tRes.ok) setTickets(tRes.data.tickets || [])
     }
@@ -552,11 +808,12 @@ export default function VcartoneDashboard() {
 
     const handleTopupSubmit = async (e: FormEvent) => {
         e.preventDefault()
-        if (!topupCard) return
+        if (!topupCard || !data) return
         setTopupErr("")
         const amountNum = Number(topupAmount)
-        if (!Number.isFinite(amountNum) || amountNum < 10 || amountNum > 2500) {
-            setTopupErr("Top-up amount must be between $10 and $2,500 USD.")
+        const maxLoad = data.kyc.perOrderLimitUsd
+        if (!Number.isFinite(amountNum) || amountNum < 10 || amountNum > maxLoad) {
+            setTopupErr(`Top-up load amount must be between $10 and $${maxLoad.toLocaleString()} USD.`)
             return
         }
         const trimmedRef = topupTxRef.trim()
@@ -605,6 +862,12 @@ export default function VcartoneDashboard() {
     const activeMeta = ALL_NAV.find((n) => n.key === tab) || NAV_MAIN[0]
     const pctUsed = kyc.monthlyLimitUsd > 0 ? Math.min(100, Math.round((kyc.usedMonthlyUsd / kyc.monthlyLimitUsd) * 100)) : 0
     const remainingMonthly = Math.max(0, kyc.monthlyLimitUsd - kyc.usedMonthlyUsd)
+    const activeCardsCount = data.activeCardsCount ?? data.cards.filter((c) => c.status === "active").length
+
+    const topupLoadNum = Number.isFinite(Number(topupAmount)) && Number(topupAmount) > 0 ? Number(Number(topupAmount).toFixed(2)) : 0
+    const topupCardFeePct = Number(topupCard?.topupFeePct ?? 0)
+    const topupFeeUsd = Number(((topupLoadNum * topupCardFeePct) / 100).toFixed(2))
+    const topupTotalDueUsd = Number((topupLoadNum + topupFeeUsd).toFixed(2))
 
     const renderNavButton = (item: NavItem) => {
         const active = tab === item.key
@@ -642,7 +905,6 @@ export default function VcartoneDashboard() {
             {/* DESKTOP SIDEBAR */}
             <aside className="vc-dash-sidebar" aria-label="Account navigation">
                 <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
-                    {/* Compact User Identity Card */}
                     <div
                         style={{
                             display: "flex",
@@ -690,13 +952,12 @@ export default function VcartoneDashboard() {
                                         fontWeight: 700,
                                     }}
                                 >
-                                    Tier {kyc.tier} {kyc.tier >= 1 ? "Verified" : "Basic"}
+                                    Tier {kyc.tier} {kyc.tier >= 2 ? "VIP" : kyc.tier === 1 ? "Verified" : "Basic"}
                                 </span>
                             </div>
                         </div>
                     </div>
 
-                    {/* Nav Group: Main */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                         <div style={{ fontSize: 10.5, fontWeight: 700, color: C.subtle, textTransform: "uppercase", letterSpacing: "0.08em", padding: "0 12px 6px" }}>
                             Main
@@ -704,7 +965,6 @@ export default function VcartoneDashboard() {
                         {NAV_MAIN.map(renderNavButton)}
                     </div>
 
-                    {/* Nav Group: Account */}
                     <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
                         <div style={{ fontSize: 10.5, fontWeight: 700, color: C.subtle, textTransform: "uppercase", letterSpacing: "0.08em", padding: "0 12px 6px" }}>
                             Account
@@ -713,8 +973,26 @@ export default function VcartoneDashboard() {
                     </div>
                 </div>
 
-                {/* Pinned Bottom Actions */}
                 <div style={{ borderTop: `1px solid ${C.borderSoft}`, paddingTop: 14, display: "flex", flexDirection: "column", gap: 4 }}>
+                    {user.role === "admin" && (
+                        <Link
+                            to="/ops"
+                            style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: 10,
+                                padding: "8px 12px",
+                                borderRadius: 10,
+                                fontSize: 13,
+                                fontWeight: 700,
+                                color: C.primary,
+                                background: C.primarySoft,
+                                textDecoration: "none",
+                            }}
+                        >
+                            Ops Console →
+                        </Link>
+                    )}
                     <Link
                         to="/"
                         style={{
@@ -765,7 +1043,6 @@ export default function VcartoneDashboard() {
 
             {/* MAIN WORKSPACE */}
             <div className="vc-dash-main">
-                {/* Mobile compact greeting + scrollable tab strip */}
                 <div className="vc-dash-mobile-bar">
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 12 }}>
                         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
@@ -790,12 +1067,21 @@ export default function VcartoneDashboard() {
                                 <div style={{ fontSize: 14, fontWeight: 700, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                                     {user.name}
                                 </div>
-                                <div style={{ fontSize: 11.5, color: C.muted }}>Tier {kyc.tier} {kyc.tier >= 1 ? "Verified" : "Basic"}</div>
+                                <div style={{ fontSize: 11.5, color: C.muted }}>
+                                    Tier {kyc.tier} {kyc.tier >= 2 ? "VIP" : kyc.tier === 1 ? "Verified" : "Basic"}
+                                </div>
                             </div>
                         </div>
-                        <button type="button" onClick={() => void handleLogout()} style={{ ...secondaryBtn, padding: "6px 12px", fontSize: 12 }}>
-                            Sign out
-                        </button>
+                        <div style={{ display: "flex", gap: 6 }}>
+                            {user.role === "admin" && (
+                                <Link to="/ops" style={{ ...secondaryBtn, padding: "6px 10px", fontSize: 12, color: C.primary, borderColor: C.primaryBorder }}>
+                                    Ops
+                                </Link>
+                            )}
+                            <button type="button" onClick={() => void handleLogout()} style={{ ...secondaryBtn, padding: "6px 12px", fontSize: 12 }}>
+                                Sign out
+                            </button>
+                        </div>
                     </div>
                     <div className="vc-dash-mobile-tabs" role="tablist" aria-label="Account sections">
                         {ALL_NAV.map((item) => {
@@ -832,7 +1118,6 @@ export default function VcartoneDashboard() {
                 </div>
 
                 <div className="vc-dash-content">
-                    {/* Workspace Top Bar */}
                     <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", justifyContent: "space-between", gap: 14, marginBottom: 24 }}>
                         <div>
                             <h1 style={{ margin: 0, fontSize: 26, fontWeight: 700, letterSpacing: "-0.025em", color: C.ink }}>
@@ -851,7 +1136,6 @@ export default function VcartoneDashboard() {
                         </Link>
                     </div>
 
-                    {/* Global Feedback Banners */}
                     {err && (
                         <div style={{ marginBottom: 18, padding: "12px 16px", borderRadius: 12, background: C.dangerBg, border: `1px solid ${C.dangerBorder}`, color: C.dangerText, fontSize: 13.5, fontWeight: 500 }}>
                             {err}
@@ -866,8 +1150,17 @@ export default function VcartoneDashboard() {
                     {/* === OVERVIEW === */}
                     {tab === "overview" && (
                         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-                            {/* Row 1: 3-col KPI cards */}
                             <div className="vc-dash-kpi-grid">
+                                <div style={{ ...card, padding: "20px 24px" }}>
+                                    <div style={{ fontSize: 12.5, fontWeight: 500, color: C.muted }}>Total Card Balance</div>
+                                    <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, marginTop: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
+                                        $
+                                        {data.cards
+                                            .reduce((sum, x) => sum + Number(x.balanceUsd ?? 0), 0)
+                                            .toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                                    </div>
+                                    <div style={{ fontSize: 12, color: C.subtle, marginTop: 4 }}>Across all issued cards</div>
+                                </div>
                                 <div style={{ ...card, padding: "20px 24px" }}>
                                     <div style={{ fontSize: 12.5, fontWeight: 500, color: C.muted }}>Remaining 30d Limit</div>
                                     <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, marginTop: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
@@ -878,10 +1171,10 @@ export default function VcartoneDashboard() {
                                 <div style={{ ...card, padding: "20px 24px" }}>
                                     <div style={{ fontSize: 12.5, fontWeight: 500, color: C.muted }}>Active Cards</div>
                                     <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, marginTop: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
-                                        {data.cards.length}
+                                        {activeCardsCount}
                                     </div>
                                     <div style={{ fontSize: 12, color: C.subtle, marginTop: 4 }}>
-                                        {data.cards.length === 0 ? "Ready to order your first" : "Virtual cards issued"}
+                                        {data.cards.length === 0 ? "Ready to order your first" : `${data.cards.length} total issued`}
                                     </div>
                                 </div>
                                 <div style={{ ...card, padding: "20px 24px" }}>
@@ -895,9 +1188,8 @@ export default function VcartoneDashboard() {
                                 </div>
                             </div>
 
-                            {/* Row 2: Asymmetric 2-column grid */}
                             <div className="vc-dash-asym">
-                                <div style={{ ...card, display: "flex", flexDirection: "column", gap: 18 }}>
+                                <div style={{ ...card, display: "flex", flexDirection: "column", gap: 16 }}>
                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                                         <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: C.ink }}>
                                             {data.cards.length > 0 ? "Primary Card" : "Card Preview"}
@@ -910,7 +1202,7 @@ export default function VcartoneDashboard() {
                                         {data.cards.length > 0 ? (
                                             <VirtualCardArt
                                                 brand={data.cards[0].brand}
-                                                theme={pickCardTheme(data.cards[0].brand, data.cards[0].label, 0)}
+                                                theme={pickCardTheme(data.cards[0], 0)}
                                                 cardId={data.cards[0].id}
                                                 btTokenId={data.cards[0].btTokenId}
                                                 label={data.cards[0].label}
@@ -922,7 +1214,7 @@ export default function VcartoneDashboard() {
                                                 secureRevealUrl={data.cards[0].secureRevealUrl}
                                                 allowReveal
                                                 status={data.cards[0].status.toUpperCase()}
-                                                tierBadge="VIRTUAL"
+                                                tierBadge={cardTierBadge(data.cards[0])}
                                                 balanceLabel={`$${Number(data.cards[0].balanceUsd ?? 0).toFixed(2)}`}
                                                 compact
                                             />
@@ -933,14 +1225,14 @@ export default function VcartoneDashboard() {
                                                 label={kyc.tier >= 1 ? "Premium Preview" : "Lite Preview"}
                                                 last4="0000"
                                                 holderLabel="ILLUSTRATIVE PREVIEW"
-                                                status={kyc.tier >= 1 ? "KYC REQUIRED" : "NO KYC"}
+                                                status={kyc.tier >= 1 ? "VERIFIED" : "NO KYC"}
                                                 tierBadge="VIRTUAL"
                                                 faded
                                                 compact
                                             />
                                         )}
                                     </div>
-                                    {/* 3 clean icon quick-actions */}
+                                    {data.cards.length > 0 && <CardBillingBox cardItem={data.cards[0]} />}
                                     <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 10 }}>
                                         <Link
                                             to="/pricing"
@@ -991,7 +1283,7 @@ export default function VcartoneDashboard() {
                                                     <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
                                                 </Icon>
                                             </span>
-                                            Verify KYC
+                                            KYC Limits
                                         </button>
                                         <button
                                             type="button"
@@ -1025,11 +1317,11 @@ export default function VcartoneDashboard() {
                                 <div style={{ ...card, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 20 }}>
                                     <div>
                                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-                                            <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: C.ink }}>Spending Limit & KYC Tier</h2>
+                                            <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: C.ink }}>Spending Limit &amp; KYC Tier</h2>
                                             <Pill label={`Tier ${kyc.tier}`} status={kyc.tier >= 1 ? "approved" : kyc.status} />
                                         </div>
                                         <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13.5, marginBottom: 8 }}>
-                                            <span style={{ color: C.muted }}>Used this 30 days</span>
+                                            <span style={{ color: C.muted }}>Used this 30 days (orders + top-ups)</span>
                                             <span style={{ fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
                                                 ${kyc.usedMonthlyUsd.toFixed(2)} / ${kyc.monthlyLimitUsd.toLocaleString()}
                                             </span>
@@ -1061,11 +1353,13 @@ export default function VcartoneDashboard() {
                                         </div>
                                     </div>
 
-                                    {kyc.tier === 0 ? (
+                                    {kyc.tier < 2 ? (
                                         <div style={{ padding: 14, borderRadius: 12, background: C.primarySoft, border: `1px solid ${C.primaryBorder}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
                                             <div style={{ fontSize: 12.5, color: C.ink, lineHeight: 1.45 }}>
-                                                <strong>Unlock Tier 1 limits</strong>
-                                                <div style={{ color: C.text }}>Up to $2,500/order · $10,000/30d</div>
+                                                <strong>{kyc.tier === 0 ? "Unlock Tier 1 limits" : "Need Business / VIP Tier 2?"}</strong>
+                                                <div style={{ color: C.text }}>
+                                                    {kyc.tier === 0 ? "Up to $5,000/order · $25,000/30d" : "Up to $100,000/order · $500,000/30d"}
+                                                </div>
                                             </div>
                                             <button type="button" onClick={() => selectTab("kyc")} style={{ ...primaryBtn, padding: "7px 14px", fontSize: 12.5 }}>
                                                 Upgrade
@@ -1073,13 +1367,12 @@ export default function VcartoneDashboard() {
                                         </div>
                                     ) : (
                                         <div style={{ fontSize: 13, color: C.muted }}>
-                                            Your account has Tier 1 verified order limits enabled.
+                                            Your account has Tier 2 Business &amp; VIP order limits enabled.
                                         </div>
                                     )}
                                 </div>
                             </div>
 
-                            {/* Row 3: Recent Transactions */}
                             <div style={card}>
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
                                     <h2 style={{ margin: 0, fontSize: 15.5, fontWeight: 700, color: C.ink }}>Recent Transactions</h2>
@@ -1146,7 +1439,7 @@ export default function VcartoneDashboard() {
                                     <div style={{ maxWidth: 440 }}>
                                         <h2 style={{ margin: "0 0 8px", fontSize: 20, fontWeight: 700, color: C.ink }}>No cards issued yet</h2>
                                         <p style={{ margin: "0 0 20px", fontSize: 14, color: C.muted, lineHeight: 1.6 }}>
-                                            Choose a Visa or Mastercard virtual card plan. Once your crypto payment is verified manually, your issued masked card summary will appear here.
+                                            Choose a card plan on the Pricing page. Once your crypto payment is verified, your card, vault reveal button, and US billing address &amp; ZIP will appear here.
                                         </p>
                                         <Link to="/pricing" style={primaryBtn}>
                                             Order Your First Card
@@ -1154,64 +1447,93 @@ export default function VcartoneDashboard() {
                                     </div>
                                 </div>
                             ) : (
-                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 20 }}>
-                                    {data.cards.map((c, idx) => (
-                                        <div key={c.id} style={{ ...card, padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
-                                            <VirtualCardArt
-                                                brand={c.brand}
-                                                theme={pickCardTheme(c.brand, c.label, idx)}
-                                                cardId={c.id}
-                                                btTokenId={c.btTokenId}
-                                                label={c.label}
-                                                binFirst6={c.binFirst6}
-                                                last4={c.last4}
-                                                expMonth={c.expMonth}
-                                                expYear={c.expYear}
-                                                holderLabel={c.cardholderName || user.name}
-                                                secureRevealUrl={c.secureRevealUrl}
-                                                allowReveal
-                                                status={c.status.toUpperCase()}
-                                                tierBadge="VIRTUAL"
-                                                balanceLabel={`$${Number(c.balanceUsd ?? 0).toFixed(2)}`}
-                                                compact
-                                            />
-                                            <div className="vc-card-metrics-4" style={{ paddingTop: 8, borderTop: `1px solid ${C.borderSoft}` }}>
-                                                <div>
-                                                    <div style={{ fontSize: 11, color: C.muted }}>Balance</div>
-                                                    <div style={{ fontSize: 13.5, fontWeight: 700, color: C.primary, fontVariantNumeric: "tabular-nums" }}>
-                                                        ${Number(c.balanceUsd ?? 0).toFixed(2)}
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 310px), 1fr))", gap: 20 }}>
+                                    {data.cards.map((c, idx) => {
+                                        const canTopUp = c.isReloadable !== false && c.status === "active"
+                                        const canToggleFreeze = c.status === "active" || c.status === "frozen"
+                                        return (
+                                            <div key={c.id} style={{ ...card, padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
+                                                <VirtualCardArt
+                                                    brand={c.brand}
+                                                    theme={pickCardTheme(c, idx)}
+                                                    cardId={c.id}
+                                                    btTokenId={c.btTokenId}
+                                                    label={c.label}
+                                                    binFirst6={c.binFirst6}
+                                                    last4={c.last4}
+                                                    expMonth={c.expMonth}
+                                                    expYear={c.expYear}
+                                                    holderLabel={c.cardholderName || user.name}
+                                                    secureRevealUrl={c.secureRevealUrl}
+                                                    allowReveal
+                                                    status={c.status.toUpperCase()}
+                                                    tierBadge={cardTierBadge(c)}
+                                                    balanceLabel={`$${Number(c.balanceUsd ?? 0).toFixed(2)}`}
+                                                    compact
+                                                />
+                                                <div className="vc-card-metrics-4" style={{ paddingTop: 8, borderTop: `1px solid ${C.borderSoft}` }}>
+                                                    <div>
+                                                        <div style={{ fontSize: 11, color: C.muted }}>Balance</div>
+                                                        <div style={{ fontSize: 13.5, fontWeight: 700, color: C.primary, fontVariantNumeric: "tabular-nums" }}>
+                                                            ${Number(c.balanceUsd ?? 0).toFixed(2)}
+                                                        </div>
+                                                    </div>
+                                                    <div>
+                                                        <div style={{ fontSize: 11, color: C.muted }}>Limit</div>
+                                                        <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>${c.spendingLimitUsd.toLocaleString()}</div>
+                                                    </div>
+                                                    <div>
+                                                        <div style={{ fontSize: 11, color: C.muted }}>Expires</div>
+                                                        <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
+                                                            {String(c.expMonth).padStart(2, "0")}/{String(c.expYear).slice(-2)}
+                                                        </div>
+                                                    </div>
+                                                    <div style={{ textAlign: "right" }}>
+                                                        <div style={{ fontSize: 11, color: C.muted, marginBottom: 2 }}>Status</div>
+                                                        <Pill label={c.status} status={c.status} />
                                                     </div>
                                                 </div>
-                                                <div>
-                                                    <div style={{ fontSize: 11, color: C.muted }}>Limit</div>
-                                                    <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>${c.spendingLimitUsd.toLocaleString()}</div>
-                                                </div>
-                                                <div>
-                                                    <div style={{ fontSize: 11, color: C.muted }}>Expires</div>
-                                                    <div style={{ fontSize: 13.5, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
-                                                        {String(c.expMonth).padStart(2, "0")}/{String(c.expYear).slice(-2)}
+
+                                                {c.updatedAt && (
+                                                    <div style={{ fontSize: 11.5, color: C.subtle }}>
+                                                        Last synced: {new Date(c.updatedAt).toLocaleString()}
+                                                        {c.isReloadable === false ? " · One-Time Card" : c.topupFeePct ? ` · ${c.topupFeePct}% top-up fee` : ""}
                                                     </div>
-                                                </div>
-                                                <div style={{ textAlign: "right" }}>
-                                                    <div style={{ fontSize: 11, color: C.muted, marginBottom: 2 }}>Status</div>
-                                                    <Pill label={c.status} status={c.status} />
+                                                )}
+
+                                                <CardBillingBox cardItem={c} />
+
+                                                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: "auto" }}>
+                                                    {canTopUp && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openTopupModal(c)}
+                                                            style={{ ...primaryBtn, flex: 1, padding: "9px 14px", fontSize: 13 }}
+                                                        >
+                                                            + Top Up Card
+                                                        </button>
+                                                    )}
+                                                    {canToggleFreeze && (
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() => void handleToggleCardStatus(c)}
+                                                            style={{
+                                                                ...secondaryBtn,
+                                                                flex: canTopUp ? undefined : 1,
+                                                                padding: "9px 14px",
+                                                                fontSize: 13,
+                                                                color: c.status === "frozen" ? C.successText : C.dangerText,
+                                                                borderColor: c.status === "frozen" ? C.successBorder : C.dangerBorder,
+                                                            }}
+                                                        >
+                                                            {c.status === "frozen" ? "Unfreeze Card" : "Freeze Card"}
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
-                                            {c.status === "active" && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => openTopupModal(c)}
-                                                    style={{ ...primaryBtn, width: "100%", padding: "9px 14px", fontSize: 13 }}
-                                                >
-                                                    <Icon size={15}>
-                                                        <line x1="12" y1="5" x2="12" y2="19" />
-                                                        <line x1="5" y1="12" x2="19" y2="12" />
-                                                    </Icon>
-                                                    Request Top-Up
-                                                </button>
-                                            )}
-                                        </div>
-                                    ))}
+                                        )
+                                    })}
                                 </div>
                             )}
 
@@ -1260,10 +1582,12 @@ export default function VcartoneDashboard() {
                                                     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
                                                         <div style={{ textAlign: "right" }}>
                                                             <div style={{ fontSize: 14, fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums" }}>
-                                                                ${Number(t.verifiedAmountUsd ?? t.requestedAmountUsd).toFixed(2)}
+                                                                +${Number(t.verifiedAmountUsd ?? t.requestedAmountUsd).toFixed(2)} load
                                                             </div>
-                                                            {t.verifiedAmountUsd != null && t.verifiedAmountUsd !== t.requestedAmountUsd && (
-                                                                <div style={{ fontSize: 11, color: C.subtle }}>req. ${t.requestedAmountUsd.toFixed(2)}</div>
+                                                            {t.totalDueUsd != null && t.totalDueUsd > t.requestedAmountUsd && (
+                                                                <div style={{ fontSize: 11, color: C.subtle }}>
+                                                                    paid ${t.totalDueUsd.toFixed(2)} (incl. ${Number(t.feeUsd ?? 0).toFixed(2)} fee)
+                                                                </div>
                                                             )}
                                                         </div>
                                                         <Pill label={t.status.replace("_", " ")} status={t.status} />
@@ -1286,7 +1610,7 @@ export default function VcartoneDashboard() {
                                         value={txQuery}
                                         onChange={(e) => {
                                             setTxQuery(e.target.value)
-                                            void loadFilteredTransactions(txType, txStatus, e.target.value)
+                                            scheduleTxSearch(txType, txStatus, e.target.value)
                                         }}
                                         placeholder="Search description or TX hash…"
                                         style={{ ...inputStyle, maxWidth: 280 }}
@@ -1341,7 +1665,7 @@ export default function VcartoneDashboard() {
                                         <thead>
                                             <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
                                                 <th style={{ padding: "10px 8px", fontWeight: 600 }}>Description</th>
-                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Network</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Network / Card</th>
                                                 <th style={{ padding: "10px 8px", fontWeight: 600 }}>Date</th>
                                                 <th style={{ padding: "10px 8px", fontWeight: 600 }}>Status</th>
                                                 <th style={{ padding: "10px 8px", fontWeight: 600, textAlign: "right" }}>Amount</th>
@@ -1383,11 +1707,12 @@ export default function VcartoneDashboard() {
                                         <thead>
                                             <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
                                                 <th style={{ padding: "10px 8px", fontWeight: 600 }}>Order</th>
-                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Network</th>
-                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>TX Hash</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Network &amp; Wallet</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600 }}>Payment Proof</th>
                                                 <th style={{ padding: "10px 8px", fontWeight: 600 }}>Date</th>
                                                 <th style={{ padding: "10px 8px", fontWeight: 600 }}>Status</th>
-                                                <th style={{ padding: "10px 8px", fontWeight: 600, textAlign: "right" }}>Amount</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600, textAlign: "right" }}>Total</th>
+                                                <th style={{ padding: "10px 8px", fontWeight: 600, textAlign: "right" }}>Actions</th>
                                             </tr>
                                         </thead>
                                         <tbody>
@@ -1395,16 +1720,54 @@ export default function VcartoneDashboard() {
                                                 <tr key={o.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
                                                     <td style={{ padding: "13px 8px" }}>
                                                         <div style={{ fontWeight: 600, color: C.ink }}>{o.plan}</div>
-                                                        <div style={{ fontSize: 11.5, color: C.subtle, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", marginTop: 2 }}>{o.id}</div>
+                                                        <div style={{ fontSize: 11.5, color: C.subtle, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", marginTop: 2 }}>
+                                                            {o.id}
+                                                            {o.initialLoadUsd != null ? ` · Load $${Number(o.initialLoadUsd).toFixed(2)}` : ""}
+                                                        </div>
                                                     </td>
-                                                    <td style={{ padding: "13px 8px", color: C.text }}>{o.network}</td>
+                                                    <td style={{ padding: "13px 8px", color: C.text }}>
+                                                        <div>{o.network}</div>
+                                                        <div style={{ fontSize: 11, color: C.subtle, fontFamily: "ui-monospace, monospace" }}>{truncateHash(o.walletAddress)}</div>
+                                                    </td>
                                                     <td style={{ padding: "13px 8px", color: C.muted, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12 }}>
-                                                        {o.txHash ? truncateHash(o.txHash) : "—"}
+                                                        {o.txLink && /^https:\/\//i.test(o.txLink) ? (
+                                                            <a href={o.txLink} target="_blank" rel="noopener noreferrer" style={{ color: C.primary, fontWeight: 600, textDecoration: "none", fontFamily: C.font }}>
+                                                                View TX Link ↗
+                                                            </a>
+                                                        ) : o.txHash ? (
+                                                            truncateHash(o.txHash)
+                                                        ) : (
+                                                            "—"
+                                                        )}
                                                     </td>
                                                     <td style={{ padding: "13px 8px", color: C.muted, whiteSpace: "nowrap" }}>{new Date(o.createdAt).toLocaleDateString()}</td>
                                                     <td style={{ padding: "13px 8px" }}><Pill label={o.status.replace("_", " ")} status={o.status} /></td>
                                                     <td style={{ padding: "13px 8px", textAlign: "right", fontWeight: 700, color: C.ink, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>
                                                         ${o.amountUsd.toFixed(2)}
+                                                    </td>
+                                                    <td style={{ padding: "13px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
+                                                        {o.status === "awaiting_payment" && (
+                                                            <div style={{ display: "inline-flex", gap: 6 }}>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setPayingOrder(o)
+                                                                        setOrderTxInput("")
+                                                                    }}
+                                                                    style={{ ...primaryBtn, padding: "6px 10px", fontSize: 12 }}
+                                                                >
+                                                                    Submit TX
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={busy}
+                                                                    onClick={() => void handleCancelOrder(o)}
+                                                                    style={{ ...secondaryBtn, padding: "6px 10px", fontSize: 12, color: C.dangerText, borderColor: C.dangerBorder }}
+                                                                >
+                                                                    Cancel
+                                                                </button>
+                                                            </div>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             ))}
@@ -1418,32 +1781,47 @@ export default function VcartoneDashboard() {
                     {/* === KYC & LIMITS === */}
                     {tab === "kyc" && (
                         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16 }}>
+                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 16 }}>
                                 <div style={{ ...card, border: kyc.tier === 0 ? `2px solid ${C.primary}` : `1px solid ${C.border}` }}>
                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                                         <span style={{ fontSize: 11.5, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>Tier 0 · Basic</span>
                                         {kyc.tier === 0 && <Pill label="Current" status="info" />}
                                     </div>
-                                    <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, letterSpacing: "-0.02em" }}>$250 <span style={{ fontSize: 14, color: C.muted, fontWeight: 500 }}>/ order</span></div>
-                                    <p style={{ margin: "6px 0 0", fontSize: 13.5, color: C.muted }}>Up to $500 rolling 30-day order volume with email verification.</p>
+                                    <div style={{ fontSize: 26, fontWeight: 700, color: C.ink, letterSpacing: "-0.02em" }}>$250 <span style={{ fontSize: 13.5, color: C.muted, fontWeight: 500 }}>/ order</span></div>
+                                    <p style={{ margin: "6px 0 0", fontSize: 13, color: C.muted }}>Up to $500 rolling 30-day volume with email verification.</p>
                                 </div>
-                                <div style={{ ...card, border: kyc.tier >= 1 ? `2px solid ${C.primary}` : `1px solid ${C.primaryBorder}`, background: kyc.tier >= 1 ? C.surface : "linear-gradient(180deg, #FFFFFF 0%, #F8FBFF 100%)" }}>
+                                <div style={{ ...card, border: kyc.tier === 1 ? `2px solid ${C.primary}` : `1px solid ${C.primaryBorder}` }}>
                                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                                         <span style={{ fontSize: 11.5, fontWeight: 700, color: C.primary, textTransform: "uppercase", letterSpacing: "0.06em" }}>Tier 1 · Verified</span>
-                                        <Pill label={kyc.tier >= 1 ? "Active" : "Recommended"} status={kyc.tier >= 1 ? "approved" : "info"} />
+                                        <Pill label={kyc.tier === 1 ? "Active" : kyc.tier > 1 ? "Included" : "Recommended"} status={kyc.tier >= 1 ? "approved" : "info"} />
                                     </div>
-                                    <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, letterSpacing: "-0.02em" }}>$2,500 <span style={{ fontSize: 14, color: C.muted, fontWeight: 500 }}>/ order</span></div>
-                                    <p style={{ margin: "6px 0 0", fontSize: 13.5, color: C.muted }}>Up to $10,000 rolling 30-day volume after manual KYC review.</p>
+                                    <div style={{ fontSize: 26, fontWeight: 700, color: C.ink, letterSpacing: "-0.02em" }}>$5,000 <span style={{ fontSize: 13.5, color: C.muted, fontWeight: 500 }}>/ order</span></div>
+                                    <p style={{ margin: "6px 0 0", fontSize: 13, color: C.muted }}>Up to $25,000 rolling 30-day volume for Plus, Physical &amp; Metal cards.</p>
+                                </div>
+                                <div style={{ ...card, border: kyc.tier >= 2 ? `2px solid ${C.primary}` : `1px solid ${C.border}` }}>
+                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                                        <span style={{ fontSize: 11.5, fontWeight: 700, color: "#B45309", textTransform: "uppercase", letterSpacing: "0.06em" }}>Tier 2 · Business &amp; VIP</span>
+                                        {kyc.tier >= 2 && <Pill label="Active" status="approved" />}
+                                    </div>
+                                    <div style={{ fontSize: 26, fontWeight: 700, color: C.ink, letterSpacing: "-0.02em" }}>$100,000 <span style={{ fontSize: 13.5, color: C.muted, fontWeight: 500 }}>/ order</span></div>
+                                    <p style={{ margin: "6px 0 0", fontSize: 13, color: C.muted }}>Up to $500,000 rolling 30-day volume for Corporate &amp; Black Elite VIP.</p>
                                 </div>
                             </div>
 
                             <div style={card}>
-                                <h2 style={{ margin: "0 0 6px", fontSize: 17, fontWeight: 700, color: C.ink }}>Request Verification</h2>
+                                <h2 style={{ margin: "0 0 6px", fontSize: 17, fontWeight: 700, color: C.ink }}>Request Verification Upgrade</h2>
                                 <p style={{ margin: "0 0 18px", fontSize: 13.5, color: C.muted }}>
                                     Submit non-sensitive metadata only (no ID image uploads). Our team will follow up securely by email to complete manual review.
                                 </p>
                                 <form onSubmit={(e) => void handleKycSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
+                                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 14 }}>
+                                        <div>
+                                            <label style={labelStyle}>Requested Tier</label>
+                                            <select value={kycTargetTier} onChange={(e) => setKycTargetTier(e.target.value as "1" | "2")} style={inputStyle}>
+                                                <option value="1">Tier 1 · Personal Verified ($25k/30d)</option>
+                                                <option value="2">Tier 2 · Business / VIP ($500k/30d)</option>
+                                            </select>
+                                        </div>
                                         <div>
                                             <label style={labelStyle}>Legal full name</label>
                                             <input required value={kycFullName} onChange={(e) => setKycFullName(e.target.value)} placeholder="Your full legal name" style={inputStyle} />
@@ -1458,12 +1836,13 @@ export default function VcartoneDashboard() {
                                                 <option value="passport">Passport</option>
                                                 <option value="national_id">National ID</option>
                                                 <option value="drivers_license">Driver&rsquo;s License</option>
+                                                <option value="business_registration">Business Registration</option>
                                             </select>
                                         </div>
-                                        <div>
-                                            <label style={labelStyle}>Optional note (no ID numbers)</label>
-                                            <input value={kycNote} onChange={(e) => setKycNote(e.target.value)} placeholder="Optional reference note" style={inputStyle} />
-                                        </div>
+                                    </div>
+                                    <div>
+                                        <label style={labelStyle}>Optional note (intended card plan or monthly volume)</label>
+                                        <input value={kycNote} onChange={(e) => setKycNote(e.target.value)} placeholder="Optional reference note" style={inputStyle} />
                                     </div>
                                     <div>
                                         <button type="submit" disabled={busy} style={primaryBtn}>
@@ -1481,6 +1860,7 @@ export default function VcartoneDashboard() {
                                                     <div>
                                                         <div style={{ fontSize: 14, fontWeight: 600, color: C.ink }}>{r.fullName}</div>
                                                         <div style={{ fontSize: 12.5, color: C.muted }}>{r.country} · {r.docType} · {new Date(r.createdAt).toLocaleDateString()}</div>
+                                                        {r.note && <div style={{ fontSize: 12, color: C.text, marginTop: 3 }}>{r.note}</div>}
                                                     </div>
                                                     <Pill label={r.status} status={r.status} />
                                                 </div>
@@ -1496,7 +1876,7 @@ export default function VcartoneDashboard() {
                     {tab === "tickets" && (
                         <div className="vc-dash-2col">
                             <div style={card}>
-                                <h2 style={{ margin: "0 0 14px", fontSize: 17, fontWeight: 700, color: C.ink }}>New Request</h2>
+                                <h2 style={{ margin: "0 0 14px", fontSize: 17, fontWeight: 700, color: C.ink }}>New Support Ticket</h2>
                                 <form onSubmit={(e) => void handleTicketSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                                     <div>
                                         <label style={labelStyle}>Subject</label>
@@ -1507,7 +1887,7 @@ export default function VcartoneDashboard() {
                                             <label style={labelStyle}>Category</label>
                                             <select value={tktCategory} onChange={(e) => setTktCategory(e.target.value)} style={inputStyle}>
                                                 <option value="order_followup">Order follow-up</option>
-                                                <option value="card_issue">Card issue</option>
+                                                <option value="card_issue">Card / 3DS / Billing issue</option>
                                                 <option value="refund">Refund request</option>
                                                 <option value="general">General question</option>
                                             </select>
@@ -1538,13 +1918,52 @@ export default function VcartoneDashboard() {
                                 ) : (
                                     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                                         {tickets.map((t) => (
-                                            <div key={t.id} style={{ padding: 14, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}` }}>
-                                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, marginBottom: 4 }}>
+                                            <div key={t.id} style={{ padding: 14, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}`, display: "flex", flexDirection: "column", gap: 8 }}>
+                                                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                                                     <strong style={{ fontSize: 14, color: C.ink }}>{t.subject}</strong>
                                                     <Pill label={t.status.replace("_", " ")} status={t.status} />
                                                 </div>
-                                                <div style={{ fontSize: 12, color: C.subtle, marginBottom: 6 }}>{t.id} · {t.category} · {new Date(t.createdAt).toLocaleDateString()}</div>
-                                                <div style={{ fontSize: 13.5, color: C.text, lineHeight: 1.5 }}>{t.message}</div>
+                                                <div style={{ fontSize: 12, color: C.subtle }}>{t.id} · {t.category} · {new Date(t.createdAt).toLocaleDateString()}</div>
+                                                <div style={{ fontSize: 13.5, color: C.text, lineHeight: 1.5, background: C.surface, padding: "9px 11px", borderRadius: 9, border: `1px solid ${C.borderSoft}` }}>
+                                                    {t.message}
+                                                </div>
+
+                                                {(t.replies || []).map((rep) => (
+                                                    <div
+                                                        key={rep.id}
+                                                        style={{
+                                                            padding: "9px 11px",
+                                                            borderRadius: 9,
+                                                            background: rep.senderRole === "admin" ? C.primarySoft : C.surface,
+                                                            border: `1px solid ${rep.senderRole === "admin" ? C.primaryBorder : C.borderSoft}`,
+                                                            fontSize: 13,
+                                                        }}
+                                                    >
+                                                        <div style={{ fontSize: 11, fontWeight: 700, color: rep.senderRole === "admin" ? C.primary : C.muted, marginBottom: 3 }}>
+                                                            {rep.senderRole === "admin" ? "Vcartone Support" : rep.senderName} · {new Date(rep.createdAt).toLocaleString()}
+                                                        </div>
+                                                        <div style={{ color: C.ink, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{rep.message}</div>
+                                                    </div>
+                                                ))}
+
+                                                {t.status !== "closed" && (
+                                                    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                                                        <input
+                                                            value={replyDrafts[t.id] || ""}
+                                                            onChange={(e) => setReplyDrafts((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                                                            placeholder="Write a reply…"
+                                                            style={{ ...inputStyle, padding: "8px 11px", fontSize: 13 }}
+                                                        />
+                                                        <button
+                                                            type="button"
+                                                            disabled={busy || !(replyDrafts[t.id] || "").trim()}
+                                                            onClick={() => void handleTicketReply(t.id)}
+                                                            style={{ ...secondaryBtn, padding: "8px 12px", fontSize: 12.5 }}
+                                                        >
+                                                            Reply
+                                                        </button>
+                                                    </div>
+                                                )}
                                             </div>
                                         ))}
                                     </div>
@@ -1595,15 +2014,15 @@ export default function VcartoneDashboard() {
                                 <form onSubmit={(e) => void handleProfileSave(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
                                     <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: C.text, cursor: "pointer" }}>
                                         <input type="checkbox" checked={optOrders} onChange={(e) => setOptOrders(e.target.checked)} />
-                                        Order confirmation & status emails
+                                        Order confirmation &amp; card status emails
                                     </label>
                                     <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: C.text, cursor: "pointer" }}>
                                         <input type="checkbox" checked={optSecurity} onChange={(e) => setOptSecurity(e.target.checked)} />
-                                        Security alert emails
+                                        Security alert emails (password changes &amp; resets)
                                     </label>
                                     <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13.5, color: C.text, cursor: "pointer" }}>
                                         <input type="checkbox" checked={optMarketing} onChange={(e) => setOptMarketing(e.target.checked)} />
-                                        Product news & updates
+                                        Product news &amp; updates
                                     </label>
                                     <div style={{ marginTop: 4 }}>
                                         <button type="submit" disabled={busy} style={secondaryBtn}>Save Preferences</button>
@@ -1613,7 +2032,7 @@ export default function VcartoneDashboard() {
 
                             <div style={card}>
                                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
-                                    <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 700, color: C.ink }}>Active Devices & Sessions</h2>
+                                    <h2 style={{ margin: 0, fontSize: 16.5, fontWeight: 700, color: C.ink }}>Active Devices &amp; Sessions</h2>
                                     <button type="button" onClick={() => void handleRevokeOthers()} disabled={busy} style={{ ...secondaryBtn, color: C.dangerText, borderColor: C.dangerBorder }}>
                                         Sign out other devices
                                     </button>
@@ -1625,10 +2044,12 @@ export default function VcartoneDashboard() {
                                         {sessions.map((s) => (
                                             <div key={s.id} style={{ padding: "11px 13px", borderRadius: 10, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}`, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                                                 <div style={{ fontSize: 12.5, color: C.text }}>
-                                                    <div style={{ fontWeight: 600, color: C.ink }}>{s.isCurrent ? "Current browser session" : "Signed-in device"}</div>
+                                                    <div style={{ fontWeight: 600, color: C.ink }}>
+                                                        {s.userAgent || (s.isCurrent ? "Current browser session" : "Signed-in device")}
+                                                    </div>
                                                     <div style={{ color: C.muted, marginTop: 2 }}>Started {new Date(s.createdAt).toLocaleString()}</div>
                                                 </div>
-                                                {s.isCurrent && <Pill label="Active" status="active" />}
+                                                {s.isCurrent && <Pill label="Current" status="active" />}
                                             </div>
                                         ))}
                                     </div>
@@ -1638,6 +2059,48 @@ export default function VcartoneDashboard() {
                     )}
                 </div>
             </div>
+
+            {/* SUBMIT PAYMENT TX MODAL FOR AWAITING_PAYMENT ORDERS */}
+            {payingOrder && (
+                <div
+                    role="dialog"
+                    aria-modal="true"
+                    onClick={() => !busy && setPayingOrder(null)}
+                    className="vc-modal-backdrop"
+                >
+                    <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="vc-modal-card"
+                        style={{ ...card, width: "min(94vw, 460px)", display: "flex", flexDirection: "column", gap: 14 }}
+                    >
+                        <div>
+                            <h3 style={{ margin: "0 0 4px", fontSize: 18, color: C.ink }}>Submit Payment Proof</h3>
+                            <p style={{ margin: 0, fontSize: 13, color: C.muted }}>
+                                {payingOrder.plan} · <strong>${payingOrder.amountUsd.toFixed(2)} USD</strong> on {payingOrder.network}
+                            </p>
+                        </div>
+                        <div style={{ padding: "10px 12px", borderRadius: 10, background: C.surfaceMuted, border: `1px solid ${C.border}`, fontSize: 11.5, fontFamily: "ui-monospace, monospace", wordBreak: "break-all" }}>
+                            Wallet: {payingOrder.walletAddress}
+                        </div>
+                        <form onSubmit={(e) => void handleAttachOrderTx(e)} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                            <div>
+                                <label style={labelStyle}>Transaction Hash or https:// Explorer Link</label>
+                                <input
+                                    required
+                                    value={orderTxInput}
+                                    onChange={(e) => setOrderTxInput(e.target.value)}
+                                    placeholder="Paste TX hash or https:// explorer URL"
+                                    style={inputStyle}
+                                />
+                            </div>
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+                                <button type="button" onClick={() => setPayingOrder(null)} style={secondaryBtn}>Cancel</button>
+                                <button type="submit" disabled={busy} style={primaryBtn}>{busy ? "Saving…" : "Submit for Verification"}</button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
 
             {/* TOP-UP MODAL */}
             {topupCard && (
@@ -1706,18 +2169,18 @@ export default function VcartoneDashboard() {
                         <form onSubmit={(e) => void handleTopupSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
                             <div className="vc-form-2col">
                                 <div>
-                                    <label style={labelStyle}>Amount (USD)</label>
+                                    <label style={labelStyle}>Card Load Amount (USD)</label>
                                     <input
                                         type="number"
                                         min={10}
-                                        max={2500}
+                                        max={kyc.perOrderLimitUsd}
                                         step="0.01"
                                         required
                                         value={topupAmount}
                                         onChange={(e) => setTopupAmount(e.target.value)}
                                         style={inputStyle}
                                     />
-                                    <div style={{ fontSize: 11.5, color: C.subtle, marginTop: 4 }}>$10 – $2,500</div>
+                                    <div style={{ fontSize: 11.5, color: C.subtle, marginTop: 4 }}>$10 – ${kyc.perOrderLimitUsd.toLocaleString()}</div>
                                 </div>
                                 <div>
                                     <label style={labelStyle}>Crypto Network</label>
@@ -1738,6 +2201,22 @@ export default function VcartoneDashboard() {
                                 </div>
                             </div>
 
+                            {/* Transparent Top-Up Fee Breakdown */}
+                            <div style={{ padding: "10px 13px", borderRadius: 12, background: C.primarySoft, border: `1px solid ${C.primaryBorder}`, fontSize: 13, display: "flex", flexDirection: "column", gap: 4 }}>
+                                <div style={{ display: "flex", justifyContent: "space-between", color: C.text }}>
+                                    <span>Amount Credited to Card</span>
+                                    <strong>${topupLoadNum.toFixed(2)} USD</strong>
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", color: C.muted }}>
+                                    <span>Plan Top-Up Fee ({topupCardFeePct}%)</span>
+                                    <span>${topupFeeUsd.toFixed(2)} USD</span>
+                                </div>
+                                <div style={{ display: "flex", justifyContent: "space-between", paddingTop: 5, borderTop: `1px solid ${C.primaryBorder}`, color: C.ink, fontSize: 14 }}>
+                                    <strong>Send Exact Total</strong>
+                                    <strong style={{ color: C.primary }}>${topupTotalDueUsd.toFixed(2)} USD</strong>
+                                </div>
+                            </div>
+
                             <div
                                 style={{
                                     padding: 14,
@@ -1751,7 +2230,7 @@ export default function VcartoneDashboard() {
                                 }}
                             >
                                 <div style={{ fontSize: 12, fontWeight: 600, color: C.text, textAlign: "center" }}>
-                                    Send exact USD equivalent on <strong>{selectedTopupNetwork.label}</strong>
+                                    Send <strong>${topupTotalDueUsd.toFixed(2)} USD</strong> equivalent on <strong>{selectedTopupNetwork.label}</strong>
                                 </div>
                                 {topupQr && (
                                     <img
@@ -1797,7 +2276,7 @@ export default function VcartoneDashboard() {
                                     style={inputStyle}
                                 />
                                 <div style={{ fontSize: 11.5, color: C.subtle, marginTop: 4 }}>
-                                    Balance is credited manually after our team verifies the transaction.
+                                    Balance is credited after our team verifies the transaction.
                                 </div>
                             </div>
 

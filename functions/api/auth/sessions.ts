@@ -12,16 +12,17 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
         const nowIso = new Date().toISOString()
         const { results } = await env.DB
             .prepare(
-                "SELECT id, token_hash, expires_at, created_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC"
+                "SELECT id, token_hash, user_agent, expires_at, created_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY created_at DESC"
             )
             .bind(user.id, nowIso)
-            .all<{ id: string; token_hash: string; expires_at: string; created_at: string }>()
+            .all<{ id: string; token_hash: string; user_agent?: string | null; expires_at: string; created_at: string }>()
 
         return jsonResponse({
             ok: true,
             sessions: (results || []).map((s) => ({
                 id: s.id,
                 isCurrent: Boolean(currentHash && s.token_hash === currentHash),
+                userAgent: s.user_agent || null,
                 createdAt: s.created_at,
                 expiresAt: s.expires_at,
             })),

@@ -1,6 +1,10 @@
 // Shared typed API client for Vcartone Cloudflare Pages Functions (/api/*).
 // Sessions are managed exclusively via HttpOnly; Secure; SameSite=Lax cookies.
 
+import { setRuntimeBasisTheoryPublicKey } from "./basisTheory"
+
+export type VCardModel = "virtual" | "physical" | "metal" | "vip" | "gift_onetime"
+
 export interface VUser {
     id: string
     name: string
@@ -18,14 +22,24 @@ export interface VUser {
 
 export interface VOrder {
     id: string
+    planId?: string | null
     plan: string
     network: string
     amountUsd: number
+    issuanceFeeUsd?: number | null
+    initialLoadUsd?: number | null
+    topupFeeUsd?: number | null
     walletAddress: string
     txHash: string | null
     txLink?: string | null
     status: "awaiting_payment" | "pending_review" | "fulfilled" | "cancelled"
     notes: string | null
+    shippingName?: string | null
+    shippingAddress?: string | null
+    shippingCity?: string | null
+    shippingPostalCode?: string | null
+    shippingCountry?: string | null
+    shippingPhone?: string | null
     createdAt: string
     updatedAt: string
 }
@@ -33,6 +47,7 @@ export interface VOrder {
 export interface VTransaction {
     id: string
     orderId: string | null
+    topupId?: string | null
     cardId?: string | null
     type: "card_order" | "card_spend" | "deposit" | "refund" | "fee"
     amountUsd: number
@@ -47,11 +62,21 @@ export interface VTransaction {
 export interface VCard {
     id: string
     orderId: string | null
+    planId?: string | null
+    cardModel?: VCardModel
+    isReloadable?: boolean
+    topupFeePct?: number
     label: string
     brand: "Visa" | "Mastercard"
     binFirst6?: string | null
     last4: string
     cardholderName?: string | null
+    billingAddress?: string | null
+    billingCity?: string | null
+    billingState?: string | null
+    billingZip?: string | null
+    billingCountry?: string | null
+    issuerNotes?: string | null
     secureRevealUrl?: string | null
     btTokenId?: string | null
     expMonth: number
@@ -61,6 +86,7 @@ export interface VCard {
     balanceUsd: number
     spendingLimitUsd: number
     createdAt: string
+    updatedAt?: string
 }
 
 export interface VTopupRequest {
@@ -68,6 +94,9 @@ export interface VTopupRequest {
     cardId: string
     network: string
     requestedAmountUsd: number
+    feePct?: number
+    feeUsd?: number
+    totalDueUsd?: number
     verifiedAmountUsd: number | null
     txHash: string | null
     txLink: string | null
@@ -97,6 +126,14 @@ export interface VKycRequest {
     createdAt: string
 }
 
+export interface VTicketReply {
+    id: string
+    senderRole: "user" | "admin"
+    senderName: string
+    message: string
+    createdAt: string
+}
+
 export interface VTicket {
     id: string
     subject: string
@@ -106,19 +143,23 @@ export interface VTicket {
     status: "open" | "in_progress" | "resolved" | "closed"
     createdAt: string
     updatedAt: string
+    replies?: VTicketReply[]
 }
 
 export interface VSessionInfo {
     id: string
     isCurrent: boolean
+    userAgent?: string | null
     createdAt: string
     expiresAt: string
 }
 
 export interface VDashboardData {
+    btPublicKey?: string | null
     user: VUser
     kyc: VKycInfo
     ordersCount: number
+    activeCardsCount?: number
     openTicketsCount: number
     activeSessionsCount: number
     orders: VOrder[]
@@ -157,7 +198,14 @@ export async function apiRequest<T = Record<string, unknown>>(
             headers,
             credentials: "include",
         })
-        const data = (await resp.json().catch(() => ({}))) as T & { error?: string; code?: string }
+        const data = (await resp.json().catch(() => ({}))) as T & {
+            error?: string
+            code?: string
+            btPublicKey?: string | null
+        }
+        if (data && typeof data.btPublicKey === "string" && data.btPublicKey.trim()) {
+            setRuntimeBasisTheoryPublicKey(data.btPublicKey)
+        }
         if (!resp.ok) {
             return {
                 ok: false,

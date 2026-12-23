@@ -58,7 +58,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                     </div>
 
                     <div className="vc-nav-desktop-only" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <VcartoneNavButton loginPath="/waitlist" />
+                        <VcartoneNavButton loginPath="/login" />
                     </div>
 
                     {/* Mobile Navbar: Brand Logo + Auth/Hamburger */}
@@ -187,7 +187,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                                 <Link to="/about" className="vc-nav-link">About us</Link>
                                 <Link to="/blog" className="vc-nav-link">Blog</Link>
                                 <Link to="/contact" className="vc-nav-link">Contact</Link>
-                                <Link to="/waitlist" className="vc-nav-link">Sign In</Link>
+                                <Link to="/login" className="vc-nav-link">Sign In</Link>
                             </div>
                         </div>
 

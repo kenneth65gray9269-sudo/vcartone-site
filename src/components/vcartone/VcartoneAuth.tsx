@@ -1,8 +1,8 @@
 import { type CSSProperties, type FormEvent, useEffect, useState } from "react"
-import { apiRequest, emitAuthUpdated, fetchSession, logoutSession, type VOrder, type VUser } from "./vcartoneStore"
+import { useNavigate } from "react-router-dom"
+import { apiRequest, emitAuthUpdated, fetchSession, type VUser } from "./vcartoneStore"
 
 export interface VcartoneAuthProps {
-    pricingPath?: string
     logoUrl?: string
     style?: CSSProperties
 }
@@ -15,43 +15,22 @@ const THEME = {
     surface: "#151B28",
     border: "rgba(255, 255, 255, 0.10)",
     blue: "#3871EB",
-    brandBlue: "#1F5BE0",
     iceBlue: "#A7C3FF",
     lime: "#D2FF3A",
     white: "#FFFFFF",
     muted: "#939BAC",
-    textDark: "#0C0E14",
-    danger: "#EF4444",
     dangerBg: "rgba(239, 68, 68, 0.12)",
-    success: "#22C55E",
     successBg: "rgba(34, 197, 94, 0.12)",
-    warn: "#F59E0B",
-    warnBg: "rgba(245, 158, 11, 0.14)",
     font: '"Satoshi", "Inter", -apple-system, BlinkMacSystemFont, sans-serif',
 }
 
-function statusBadgeStyle(status: VOrder["status"]): { label: string; bg: string; color: string } {
-    switch (status) {
-        case "fulfilled":
-            return { label: "Fulfilled", bg: THEME.successBg, color: "#86EFAC" }
-        case "pending_review":
-            return { label: "Pending Review", bg: THEME.warnBg, color: "#FCD34D" }
-        case "cancelled":
-            return { label: "Cancelled", bg: THEME.dangerBg, color: "#FCA5A5" }
-        default:
-            return { label: "Awaiting Payment", bg: "rgba(97, 141, 237, 0.16)", color: THEME.iceBlue }
-    }
-}
-
 export default function VcartoneAuth(props: VcartoneAuthProps) {
-    const { pricingPath = "/pricing", logoUrl = "/vcartone-logo.jpg", style } = props
+    const { logoUrl = "/vcartone-logo.jpg", style } = props
+    const navigate = useNavigate()
 
     const [loading, setLoading] = useState(true)
-    const [currentUser, setCurrentUser] = useState<VUser | null>(null)
-    const [orders, setOrders] = useState<VOrder[]>([])
     const [mode, setMode] = useState<ViewMode>("signin")
 
-    // Form fields
     const [fullName, setFullName] = useState("")
     const [email, setEmail] = useState("")
     const [password, setPassword] = useState("")
@@ -64,21 +43,23 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
     const [error, setError] = useState("")
     const [notice, setNotice] = useState("")
 
-    const loadAccount = async () => {
-        setLoading(true)
-        const session = await fetchSession()
-        if (session.authenticated && session.user && typeof window !== "undefined") {
-            window.location.replace("/account")
-            return
-        }
-        setCurrentUser(session.user)
-        setOrders(session.orders)
-        setLoading(false)
-    }
-
     useEffect(() => {
-        void loadAccount()
-    }, [])
+        let active = true
+        const check = async () => {
+            setLoading(true)
+            const session = await fetchSession()
+            if (!active) return
+            if (session.authenticated && session.user) {
+                navigate("/account", { replace: true })
+                return
+            }
+            setLoading(false)
+        }
+        void check()
+        return () => {
+            active = false
+        }
+    }, [navigate])
 
     const switchMode = (next: ViewMode) => {
         setMode(next)
@@ -144,7 +125,7 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
 
         setPassword("")
         emitAuthUpdated()
-        await loadAccount()
+        navigate("/account", { replace: true })
     }
 
     const handleSignUp = async (e: FormEvent) => {
@@ -209,7 +190,7 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
 
         setVerificationCode("")
         emitAuthUpdated()
-        await loadAccount()
+        navigate("/account", { replace: true })
     }
 
     const handleResend = async (purpose: "verify_email" | "reset_password") => {
@@ -274,15 +255,6 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
         setNotice(res.data?.message || "Password updated. You can now sign in.")
     }
 
-    const handleSignOut = async () => {
-        setBusy(true)
-        await logoutSession()
-        setCurrentUser(null)
-        setOrders([])
-        setMode("signin")
-        setBusy(false)
-    }
-
     const cardShell: CSSProperties = {
         background: THEME.ink2,
         border: `1px solid ${THEME.border}`,
@@ -290,7 +262,7 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
         padding: "clamp(18px, 4.5vw, 28px)",
         fontFamily: THEME.font,
         color: THEME.white,
-        maxWidth: currentUser ? 760 : 460,
+        maxWidth: 460,
         margin: "0 auto",
         boxShadow: "0 24px 60px rgba(0, 0, 0, 0.45)",
         ...style,
@@ -304,172 +276,6 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
         )
     }
 
-    // Authenticated Account View + Orders
-    if (currentUser) {
-        return (
-            <div style={cardShell}>
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 16, marginBottom: 24 }}>
-                    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                        <img
-                            src={logoUrl}
-                            alt="Vcartone"
-                            style={{ width: 42, height: 42, borderRadius: 12, objectFit: "cover" }}
-                        />
-                        <div>
-                            <div style={{ fontSize: 20, fontWeight: 700 }}>{currentUser.name}</div>
-                            <div style={{ fontSize: 13.5, color: THEME.muted }}>{currentUser.email}</div>
-                        </div>
-                    </div>
-                    <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                        <a
-                            href={pricingPath}
-                            style={{
-                                textDecoration: "none",
-                                padding: "10px 18px",
-                                borderRadius: 999,
-                                background: THEME.lime,
-                                color: THEME.textDark,
-                                fontSize: 13.5,
-                                fontWeight: 700,
-                            }}
-                        >
-                            + Order Card
-                        </a>
-                        <button
-                            type="button"
-                            onClick={() => void handleSignOut()}
-                            disabled={busy}
-                            style={{
-                                padding: "10px 18px",
-                                borderRadius: 999,
-                                background: THEME.surface,
-                                border: `1px solid ${THEME.border}`,
-                                color: THEME.white,
-                                fontSize: 13.5,
-                                fontWeight: 600,
-                                cursor: "pointer",
-                                fontFamily: THEME.font,
-                            }}
-                        >
-                            Sign Out
-                        </button>
-                    </div>
-                </div>
-
-                <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 24 }}>
-                    <span
-                        style={{
-                            padding: "5px 12px",
-                            borderRadius: 999,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: currentUser.emailVerified ? THEME.successBg : THEME.warnBg,
-                            color: currentUser.emailVerified ? "#86EFAC" : "#FCD34D",
-                        }}
-                    >
-                        {currentUser.emailVerified ? "Email Verified" : "Verification Pending"}
-                    </span>
-                    <span
-                        style={{
-                            padding: "5px 12px",
-                            borderRadius: 999,
-                            fontSize: 12,
-                            fontWeight: 700,
-                            background: "rgba(97, 141, 237, 0.14)",
-                            color: THEME.iceBlue,
-                        }}
-                    >
-                        Status: {currentUser.status}
-                    </span>
-                </div>
-
-                <div style={{ borderTop: `1px solid ${THEME.border}`, paddingTop: 22 }}>
-                    <h2 style={{ fontSize: 18, margin: "0 0 14px", fontWeight: 700 }}>Your Card Orders</h2>
-                    {orders.length === 0 ? (
-                        <div
-                            style={{
-                                background: THEME.surface,
-                                border: `1px solid ${THEME.border}`,
-                                borderRadius: 16,
-                                padding: 24,
-                                textAlign: "center",
-                            }}
-                        >
-                            <p style={{ margin: "0 0 14px", color: THEME.muted, fontSize: 14.5 }}>
-                                You haven’t submitted any card orders yet.
-                            </p>
-                            <a
-                                href={pricingPath}
-                                style={{
-                                    display: "inline-block",
-                                    textDecoration: "none",
-                                    padding: "10px 20px",
-                                    borderRadius: 999,
-                                    background: THEME.blue,
-                                    color: THEME.white,
-                                    fontSize: 14,
-                                    fontWeight: 700,
-                                }}
-                            >
-                                Browse Card Plans
-                            </a>
-                        </div>
-                    ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                            {orders.map((ord) => {
-                                const badge = statusBadgeStyle(ord.status)
-                                return (
-                                    <div
-                                        key={ord.id}
-                                        style={{
-                                            background: THEME.surface,
-                                            border: `1px solid ${THEME.border}`,
-                                            borderRadius: 16,
-                                            padding: 16,
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: 8,
-                                        }}
-                                    >
-                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
-                                            <div style={{ fontWeight: 700, fontSize: 15.5 }}>{ord.plan}</div>
-                                            <span
-                                                style={{
-                                                    padding: "4px 10px",
-                                                    borderRadius: 999,
-                                                    background: badge.bg,
-                                                    color: badge.color,
-                                                    fontSize: 12,
-                                                    fontWeight: 700,
-                                                }}
-                                            >
-                                                {badge.label}
-                                            </span>
-                                        </div>
-                                        <div style={{ fontSize: 13.5, color: THEME.muted, display: "flex", flexWrap: "wrap", gap: 14 }}>
-                                            <span><strong style={{ color: THEME.white }}>${ord.amountUsd.toFixed(2)}</strong></span>
-                                            <span>{ord.network}</span>
-                                            <span>Order: {ord.id}</span>
-                                        </div>
-                                        {ord.txHash && (
-                                            <div style={{ fontSize: 12, color: THEME.iceBlue, wordBreak: "break-all" }}>
-                                                TX: {ord.txHash}
-                                            </div>
-                                        )}
-                                        <div style={{ fontSize: 12, color: THEME.muted }}>
-                                            Submitted {new Date(ord.createdAt).toLocaleString()}
-                                        </div>
-                                    </div>
-                                )
-                            })}
-                        </div>
-                    )}
-                </div>
-            </div>
-        )
-    }
-
-    // Auth Forms
     return (
         <div style={cardShell}>
             <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 20 }}>
@@ -485,7 +291,7 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
                 {mode === "reset" && "Reset your password"}
             </h1>
             <p style={{ margin: "0 0 22px", fontSize: 14.5, color: THEME.muted, lineHeight: 1.55 }}>
-                {mode === "signin" && "Sign in securely to view your account and virtual card orders."}
+                {mode === "signin" && "Sign in securely to view your account, cards, and orders."}
                 {mode === "signup" && "Register with your email and password. We’ll send a 6-digit verification code."}
                 {mode === "verify" && `Enter the 6-digit code sent to ${email || "your email address"}.`}
                 {mode === "forgot" && "Enter your email and we’ll send a 6-digit password reset code."}
@@ -705,9 +511,14 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
                     <button type="submit" disabled={busy} style={primaryBtn}>
                         {busy ? "Updating..." : "Update Password"}
                     </button>
-                    <button type="button" onClick={() => switchMode("signin")} style={{ background: "none", border: "none", color: THEME.muted, cursor: "pointer", fontSize: 13 }}>
-                        ← Back to Sign In
-                    </button>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 13 }}>
+                        <button type="button" onClick={() => void handleResend("reset_password")} disabled={busy} style={{ background: "none", border: "none", color: THEME.lime, cursor: "pointer", padding: 0, fontWeight: 600 }}>
+                            Resend code
+                        </button>
+                        <button type="button" onClick={() => switchMode("signin")} style={{ background: "none", border: "none", color: THEME.muted, cursor: "pointer", padding: 0 }}>
+                            ← Back to Sign In
+                        </button>
+                    </div>
                 </form>
             )}
         </div>

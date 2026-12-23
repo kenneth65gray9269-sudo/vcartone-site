@@ -27,10 +27,10 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
 
         const { results } = await env.DB
             .prepare(
-                `SELECT id, user_id, order_id, card_id, type, amount_usd, currency, network, tx_hash, status, description, created_at
+                `SELECT id, user_id, order_id, topup_id, card_id, type, amount_usd, currency, network, tx_hash, status, description, created_at
                  FROM transactions
                  WHERE ${clauses.join(" AND ")}
-                 ORDER BY created_at DESC LIMIT 200`
+                 ORDER BY created_at DESC LIMIT 250`
             )
             .bind(...params)
             .all<TransactionRow>()
@@ -51,6 +51,7 @@ export const onRequestGet = async (context: AppContext): Promise<Response> => {
             transactions: rows.map((t) => ({
                 id: t.id,
                 orderId: t.order_id,
+                topupId: t.topup_id || null,
                 cardId: t.card_id || null,
                 type: t.type,
                 amountUsd: t.amount_usd,

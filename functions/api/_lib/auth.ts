@@ -1,11 +1,23 @@
+import { findCatalogPlan } from "./catalog"
 import { generateId, randomHex, sha256Hex } from "./crypto"
-import { errorResponse } from "./http"
-import type { OrderRow, PublicOrder, PublicUser, UserRow } from "./types"
+import { cleanText, errorResponse } from "./http"
+import type { CardModelType, CardRow, OrderRow, PublicCard, PublicOrder, PublicUser, UserRow } from "./types"
 
 export const SESSION_COOKIE_NAME = "vcartone_session"
 export const SESSION_TTL_SECONDS = 7 * 24 * 60 * 60 // 7 days
 
 export const USER_SELECT_COLS = `id, name, email, password_hash, password_salt, email_verified, status, role, kyc_tier, kyc_status, email_orders_opt_in, email_security_opt_in, email_marketing_opt_in, created_at, updated_at`
+
+export const ORDER_SELECT_COLS = `id, user_id, plan_id, plan, network, amount_usd, issuance_fee_usd, initial_load_usd, topup_fee_usd, wallet_address, tx_hash, tx_link, status, notes, shipping_name, shipping_address, shipping_city, shipping_postal_code, shipping_country, shipping_phone, created_at, updated_at`
+
+export const CARD_SELECT_COLS = `id, user_id, order_id, plan_id, card_model, is_reloadable, topup_fee_pct, label, brand, bin_first6, last4, cardholder_name, billing_address, billing_city, billing_state, billing_zip, billing_country, issuer_notes, secure_reveal_url, bt_token_id, exp_month, exp_year, currency, status, balance_usd, spending_limit_usd, created_at, updated_at`
+
+const VALID_MODELS = new Set<CardModelType>(["virtual", "physical", "metal", "vip", "gift_onetime"])
+
+export function normalizeCardModel(raw?: string | null): CardModelType {
+    const v = String(raw || "virtual").trim().toLowerCase() as CardModelType
+    return VALID_MODELS.has(v) ? v : "virtual"
+}
 
 export function toPublicUser(row: UserRow): PublicUser {
     return {
@@ -25,18 +37,69 @@ export function toPublicUser(row: UserRow): PublicUser {
 }
 
 export function toPublicOrder(row: OrderRow): PublicOrder {
+    const planMeta = findCatalogPlan(row.plan_id || row.plan)
     return {
         id: row.id,
+        planId: row.plan_id || (planMeta ? planMeta.id : null),
         plan: row.plan,
         network: row.network,
         amountUsd: row.amount_usd,
+        issuanceFeeUsd: row.issuance_fee_usd ?? (planMeta ? planMeta.issuanceFeeUsd : null),
+        initialLoadUsd: row.initial_load_usd ?? null,
+        topupFeeUsd: row.topup_fee_usd ?? null,
         walletAddress: row.wallet_address,
         txHash: row.tx_hash,
         txLink: row.tx_link || null,
         status: row.status,
         notes: row.notes,
+        shippingName: row.shipping_name || null,
+        shippingAddress: row.shipping_address || null,
+        shippingCity: row.shipping_city || null,
+        shippingPostalCode: row.shipping_postal_code || null,
+        shippingCountry: row.shipping_country || null,
+        shippingPhone: row.shipping_phone || null,
         createdAt: row.created_at,
         updatedAt: row.updated_at,
+    }
+}
+
+export function toPublicCard(c: CardRow): PublicCard {
+    const planMeta = findCatalogPlan(c.plan_id || c.label)
+    const resolvedFeePct =
+        c.topup_fee_pct !== undefined && c.topup_fee_pct !== null
+            ? Number(c.topup_fee_pct)
+            : planMeta
+              ? planMeta.topUpFeePct
+              : 0
+
+    return {
+        id: c.id,
+        orderId: c.order_id,
+        planId: c.plan_id || (planMeta ? planMeta.id : null),
+        cardModel: normalizeCardModel(c.card_model || (planMeta ? planMeta.cardModel : "virtual")),
+        isReloadable: c.is_reloadable !== 0,
+        topupFeePct: Number(resolvedFeePct.toFixed(2)),
+        label: c.label,
+        brand: c.brand,
+        binFirst6: c.bin_first6 || null,
+        last4: c.last4,
+        cardholderName: c.cardholder_name || null,
+        billingAddress: c.billing_address || null,
+        billingCity: c.billing_city || null,
+        billingState: c.billing_state || null,
+        billingZip: c.billing_zip || null,
+        billingCountry: c.billing_country || null,
+        issuerNotes: c.issuer_notes || null,
+        secureRevealUrl: c.secure_reveal_url || null,
+        btTokenId: c.bt_token_id || null,
+        expMonth: c.exp_month,
+        expYear: c.exp_year,
+        currency: c.currency,
+        status: c.status,
+        balanceUsd: Number(c.balance_usd ?? 0),
+        spendingLimitUsd: c.spending_limit_usd,
+        createdAt: c.created_at,
+        updatedAt: c.updated_at || c.created_at,
     }
 }
 
@@ -72,15 +135,44 @@ export function buildClearSessionCookie(requestUrl: string): string {
     return `${SESSION_COOKIE_NAME}=; HttpOnly${secure}; SameSite=Lax; Path=/; Max-Age=0`
 }
 
-export async function createSession(db: D1Database, userId: string): Promise<{ token: string; expiresAt: string }> {
+export function summarizeUserAgent(rawUa: string | null): string | null {
+    if (!rawUa) return null
+    const ua = cleanText(rawUa, 240)
+    if (!ua) return null
+
+    let browser = "Browser"
+    if (/Edg\//i.test(ua)) browser = "Edge"
+    else if (/OPR\/|Opera/i.test(ua)) browser = "Opera"
+    else if (/Chrome\//i.test(ua) && !/Chromium/i.test(ua)) browser = "Chrome"
+    else if (/Firefox\//i.test(ua)) browser = "Firefox"
+    else if (/Safari\//i.test(ua) && !/Chrome\//i.test(ua)) browser = "Safari"
+
+    let os = ""
+    if (/iPhone|iPad|iPod/i.test(ua)) os = "iOS"
+    else if (/Android/i.test(ua)) os = "Android"
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = "macOS"
+    else if (/Windows/i.test(ua)) os = "Windows"
+    else if (/Linux/i.test(ua)) os = "Linux"
+
+    return os ? `${browser} on ${os}` : browser
+}
+
+export async function createSession(
+    db: D1Database,
+    userId: string,
+    request?: Request
+): Promise<{ token: string; expiresAt: string }> {
     const token = randomHex(32)
     const tokenHash = await sha256Hex(token)
     const now = new Date()
     const expires = new Date(now.getTime() + SESSION_TTL_SECONDS * 1000)
+    const uaSummary = request ? summarizeUserAgent(request.headers.get("User-Agent")) : null
 
     await db
-        .prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?)")
-        .bind(generateId("ses"), userId, tokenHash, expires.toISOString(), now.toISOString())
+        .prepare(
+            "INSERT INTO sessions (id, user_id, token_hash, user_agent, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)"
+        )
+        .bind(generateId("ses"), userId, tokenHash, uaSummary, expires.toISOString(), now.toISOString())
         .run()
 
     return { token, expiresAt: expires.toISOString() }

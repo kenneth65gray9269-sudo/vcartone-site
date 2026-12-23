@@ -1,6 +1,7 @@
 import { requireAdmin } from "../../_lib/auth"
 import { generateId } from "../../_lib/crypto"
-import { cleanText, errorResponse, jsonResponse, readJson } from "../../_lib/http"
+import { writeAuditLog } from "../../_lib/db"
+import { cleanText, errorResponse, getClientIp, jsonResponse, readJson } from "../../_lib/http"
 import type { AppContext, CardRow } from "../../_lib/types"
 
 const VALID_TYPES = new Set(["card_spend", "deposit", "refund", "fee"])
@@ -54,9 +55,7 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             if (!cardRow) return errorResponse("Selected card does not belong to this customer.", 404, "card_not_found")
         }
 
-        const rawItems = Array.isArray(body.transactions)
-            ? body.transactions
-            : [body]
+        const rawItems = Array.isArray(body.transactions) ? body.transactions : [body]
 
         if (rawItems.length === 0) return errorResponse("No transactions provided.", 400)
         if (rawItems.length > 200) return errorResponse("Maximum 200 transactions per import batch.", 400)
@@ -90,6 +89,28 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
         }
 
         let balanceDelta = 0
+        for (const item of items) {
+            if (adjustCardBalance && cardRow && item.status === "completed") {
+                if (item.type === "deposit" || item.type === "refund") {
+                    balanceDelta += item.amountUsd
+                } else {
+                    balanceDelta -= item.amountUsd
+                }
+            }
+        }
+        balanceDelta = Number(balanceDelta.toFixed(2))
+
+        if (adjustCardBalance && cardRow && balanceDelta < 0) {
+            const curBal = Number(cardRow.balance_usd ?? 0)
+            if (Number((curBal + balanceDelta).toFixed(2)) < 0) {
+                return errorResponse(
+                    `Insufficient card balance ($${curBal.toFixed(2)}) for net deduction of $${Math.abs(balanceDelta).toFixed(2)}. Top up or adjust card balance first, or uncheck automatic balance deduction.`,
+                    400,
+                    "negative_balance"
+                )
+            }
+        }
+
         const statements: D1PreparedStatement[] = []
         const insertedIds: string[] = []
 
@@ -99,8 +120,8 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
             statements.push(
                 env.DB
                     .prepare(
-                        `INSERT INTO transactions (id, user_id, order_id, card_id, type, amount_usd, currency, network, tx_hash, status, description, created_at)
-                         VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                        `INSERT INTO transactions (id, user_id, order_id, topup_id, card_id, type, amount_usd, currency, network, tx_hash, status, description, created_at)
+                         VALUES (?, ?, NULL, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
                     )
                     .bind(
                         txId,
@@ -116,18 +137,8 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                         item.createdAt
                     )
             )
-
-            if (adjustCardBalance && cardRow && item.status === "completed") {
-                if (item.type === "deposit" || item.type === "refund") {
-                    balanceDelta += item.amountUsd
-                } else {
-                    // card_spend or fee
-                    balanceDelta -= item.amountUsd
-                }
-            }
         }
 
-        balanceDelta = Number(balanceDelta.toFixed(2))
         if (adjustCardBalance && cardRow && balanceDelta !== 0) {
             statements.push(
                 env.DB
@@ -151,6 +162,18 @@ export const onRequestPost = async (context: AppContext): Promise<Response> => {
                 .first<{ balance_usd: number }>()
             updatedBalance = Number(updatedCard?.balance_usd ?? 0)
         }
+
+        context.waitUntil(
+            writeAuditLog(env.DB, {
+                actorUserId: auth.user.id,
+                actorEmail: auth.user.email,
+                action: "add_manual_transactions",
+                targetType: "user",
+                targetId: userId,
+                details: { count: insertedIds.length, cardId: cardRow?.id || null, balanceDelta },
+                ipAddress: getClientIp(request),
+            })
+        )
 
         return jsonResponse({
             ok: true,

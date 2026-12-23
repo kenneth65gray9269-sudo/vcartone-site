@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && tsc -p functions/tsconfig.json --noEmit && vite build",
+    "typecheck": "tsc --noEmit && tsc -p functions/tsconfig.json --noEmit",
     "preview": "vite preview"
   },
   "dependencies": {

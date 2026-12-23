@@ -1,10 +1,10 @@
 import { type CSSProperties, type FormEvent, useEffect, useMemo, useState } from "react"
 import { Link, useNavigate } from "react-router-dom"
-import { apiRequest, emitAuthUpdated, fetchSession, logoutSession } from "./vcartoneStore"
+import { type VCardModel, apiRequest, emitAuthUpdated, fetchSession, logoutSession } from "./vcartoneStore"
 import { BasisTheoryCardTokenizer } from "./BasisTheoryCardTokenizer"
 import VirtualCardArt from "./VirtualCardArt"
 
-type OpsTab = "orders" | "topups" | "transactions" | "users" | "kyc" | "tickets" | "staff"
+type OpsTab = "orders" | "topups" | "transactions" | "users" | "kyc" | "tickets" | "staff" | "audit"
 type TxType = "card_spend" | "deposit" | "refund" | "fee"
 type TxStatus = "completed" | "pending" | "failed" | "refunded"
 
@@ -13,13 +13,24 @@ interface OpsOrder {
     user_id: string
     user_name?: string
     user_email?: string
+    plan_id?: string | null
     plan: string
     network: string
     amount_usd: number
+    issuance_fee_usd?: number | null
+    initial_load_usd?: number | null
+    topup_fee_usd?: number | null
+    wallet_address?: string
     tx_hash: string | null
     tx_link: string | null
     status: string
     notes: string | null
+    shipping_name?: string | null
+    shipping_address?: string | null
+    shipping_city?: string | null
+    shipping_postal_code?: string | null
+    shipping_country?: string | null
+    shipping_phone?: string | null
     created_at: string
 }
 
@@ -34,6 +45,9 @@ interface OpsTopup {
     card_last4?: string
     network: string
     requested_amount_usd: number
+    fee_pct?: number | null
+    fee_usd?: number | null
+    total_due_usd?: number | null
     verified_amount_usd: number | null
     tx_hash: string | null
     tx_link: string | null
@@ -46,11 +60,20 @@ interface OpsKyc {
     id: string
     user_id: string
     user_email?: string
+    user_kyc_tier?: number
     full_name: string
     country: string
     doc_type: string
     note: string | null
     status: string
+    created_at: string
+}
+
+interface OpsTicketReply {
+    id: string
+    sender_role: string
+    sender_name: string
+    message: string
     created_at: string
 }
 
@@ -64,6 +87,27 @@ interface OpsTicket {
     order_id: string | null
     message: string
     status: string
+    created_at: string
+    updated_at?: string
+    replies?: OpsTicketReply[]
+}
+
+interface OpsContactMessage {
+    id: string
+    name: string
+    email: string
+    topic: string
+    message: string
+    created_at: string
+}
+
+interface OpsAuditLog {
+    id: string
+    actor_email: string | null
+    action: string
+    target_type: string
+    target_id: string | null
+    details_json: string | null
     created_at: string
 }
 
@@ -85,9 +129,23 @@ interface OpsCard {
     user_name?: string
     user_email?: string
     order_id: string | null
+    plan_id?: string | null
+    card_model?: VCardModel | null
+    is_reloadable?: number | boolean | null
+    topup_fee_pct?: number | null
     label: string
     brand: "Visa" | "Mastercard"
+    bin_first6?: string | null
     last4: string
+    cardholder_name?: string | null
+    billing_address?: string | null
+    billing_city?: string | null
+    billing_state?: string | null
+    billing_zip?: string | null
+    billing_country?: string | null
+    issuer_notes?: string | null
+    secure_reveal_url?: string | null
+    bt_token_id?: string | null
     exp_month: number
     exp_year: number
     currency: string
@@ -103,6 +161,7 @@ interface OpsTransaction {
     user_name?: string
     user_email?: string
     order_id: string | null
+    topup_id?: string | null
     card_id: string | null
     card_brand?: string | null
     card_last4?: string | null
@@ -116,6 +175,7 @@ interface OpsTransaction {
 }
 
 interface OpsOverview {
+    btPublicKey?: string | null
     stats: {
         pendingOrders: number
         pendingTopups: number
@@ -124,6 +184,8 @@ interface OpsOverview {
         totalUsers: number
         totalCards: number
         totalCardBalanceUsd: number
+        totalContacts?: number
+        totalSubscribers?: number
     }
     orders: OpsOrder[]
     topups: OpsTopup[]
@@ -132,6 +194,8 @@ interface OpsOverview {
     users: OpsUser[]
     cards: OpsCard[]
     transactions: OpsTransaction[]
+    contactMessages?: OpsContactMessage[]
+    auditLogs?: OpsAuditLog[]
 }
 
 interface ParsedPasteRow {
@@ -152,6 +216,48 @@ interface ConfirmDialogState {
     onConfirm: () => Promise<void>
 }
 
+interface OpsPlanPreset {
+    id: string
+    name: string
+    cardModel: VCardModel
+    topUpFeePct: number
+    defaultLimitUsd: number
+}
+
+// Preserves all 8 plans for quick operator defaults
+const OPS_PLAN_CATALOG: OpsPlanPreset[] = [
+    { id: "virtual_basic", name: "Virtual Basic", cardModel: "virtual", topUpFeePct: 5, defaultLimitUsd: 5000 },
+    { id: "virtual_ai_ads", name: "Virtual AI & Ads", cardModel: "virtual", topUpFeePct: 3.5, defaultLimitUsd: 25000 },
+    { id: "virtual_travel_pro", name: "Virtual Travel Pro", cardModel: "virtual", topUpFeePct: 2, defaultLimitUsd: 50000 },
+    { id: "vcartone_plus", name: "Vcartone Plus (Virtual + Wallet)", cardModel: "virtual", topUpFeePct: 1, defaultLimitUsd: 100000 },
+    { id: "physical_standard", name: "Physical Standard Card", cardModel: "physical", topUpFeePct: 2, defaultLimitUsd: 100000 },
+    { id: "physical_metal", name: "Physical Titanium / Metal", cardModel: "metal", topUpFeePct: 0.5, defaultLimitUsd: 250000 },
+    { id: "corporate_business", name: "Corporate Business Expense", cardModel: "virtual", topUpFeePct: 0, defaultLimitUsd: 500000 },
+    { id: "black_elite_vip", name: "Black Elite / Private VIP", cardModel: "vip", topUpFeePct: 0, defaultLimitUsd: 500000 },
+]
+
+function findOpsPlan(planId?: string | null, planName?: string | null): OpsPlanPreset | null {
+    if (planId) {
+        const byId = OPS_PLAN_CATALOG.find((p) => p.id === planId)
+        if (byId) return byId
+    }
+    if (planName) {
+        const lower = planName.trim().toLowerCase()
+        const byName = OPS_PLAN_CATALOG.find((p) => p.name.toLowerCase() === lower || p.id === lower)
+        if (byName) return byName
+    }
+    return null
+}
+
+const CARD_MODEL_OPTIONS: Array<{ value: VCardModel; label: string }> = [
+    { value: "virtual", label: "Virtual Card" },
+    { value: "physical", label: "Physical Standard" },
+    { value: "metal", label: "Titanium / Metal" },
+    { value: "vip", label: "Black Elite / VIP" },
+    { value: "gift_onetime", label: "One-Time / Gift (No Top-Up)" },
+]
+
+const EXPIRY_YEARS = Array.from({ length: 21 }, (_, i) => String(2025 + i))
 const PRESET_AMOUNTS = [10, 25, 50, 100, 500]
 
 const C = {
@@ -184,6 +290,21 @@ function safeHttpsHref(raw: string | null | undefined): string | null {
         return u.protocol === "https:" ? u.toString() : null
     } catch {
         return null
+    }
+}
+
+function modelLabel(model?: string | null): string {
+    switch (model) {
+        case "physical":
+            return "Physical"
+        case "metal":
+            return "Metal"
+        case "vip":
+            return "VIP"
+        case "gift_onetime":
+            return "One-Time"
+        default:
+            return "Virtual"
     }
 }
 
@@ -246,6 +367,34 @@ function inferType(description: string, rawAmountToken: string, status: TxStatus
     return "card_spend"
 }
 
+function splitCommaLinePreservingAmounts(line: string): string[] {
+    // Strip thousands separators inside currency numbers (e.g., -$1,250.00 -> -$1250.00) before CSV splitting
+    const normalized = line.replace(
+        /([+-]?\s*\$?\s*\d{1,3}(?:,\d{3})+(?:\.\d+)?)/g,
+        (match) => match.replace(/,/g, "")
+    )
+    const tokens: string[] = []
+    let current = ""
+    let inQuotes = false
+    for (let i = 0; i < normalized.length; i++) {
+        const ch = normalized[i]
+        if (ch === '"') {
+            inQuotes = !inQuotes
+            continue
+        }
+        if (ch === "," && !inQuotes) {
+            tokens.push(current.trim())
+            current = ""
+            continue
+        }
+        current += ch
+    }
+    if (current.trim().length > 0) {
+        tokens.push(current.trim())
+    }
+    return tokens.filter((p) => p.length > 0)
+}
+
 function parseBulkLines(raw: string): ParsedPasteRow[] {
     const lines = raw
         .split(/\r?\n/)
@@ -254,11 +403,12 @@ function parseBulkLines(raw: string): ParsedPasteRow[] {
 
     const parsed: ParsedPasteRow[] = []
     for (const line of lines) {
-        const delim = line.includes("|") ? "|" : line.includes("\t") ? "\t" : ","
-        const parts = line
-            .split(delim)
-            .map((p) => p.trim())
-            .filter((p) => p.length > 0)
+        const parts = line.includes("|")
+            ? line.split("|").map((p) => p.trim()).filter((p) => p.length > 0)
+            : line.includes("\t")
+              ? line.split("\t").map((p) => p.trim()).filter((p) => p.length > 0)
+              : splitCommaLinePreservingAmounts(line)
+
         if (parts.length < 2) continue
 
         let date = ""
@@ -312,9 +462,11 @@ export default function VcartoneOperator() {
 
     const [data, setData] = useState<OpsOverview | null>(null)
     const [tab, setTab] = useState<OpsTab>("orders")
+    const [serverQuery, setServerQuery] = useState("")
     const [msg, setMsg] = useState("")
     const [err, setErr] = useState("")
     const [busy, setBusy] = useState(false)
+    const [copiedNote, setCopiedNote] = useState("")
 
     // Universal Confirmation Dialog
     const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogState | null>(null)
@@ -322,9 +474,18 @@ export default function VcartoneOperator() {
     // Order approval modal
     const [approvingOrder, setApprovingOrder] = useState<OpsOrder | null>(null)
     const [ordBrand, setOrdBrand] = useState<"Visa" | "Mastercard">("Visa")
+    const [ordModel, setOrdModel] = useState<VCardModel>("virtual")
+    const [ordReloadable, setOrdReloadable] = useState(true)
+    const [ordTopupFeePct, setOrdTopupFeePct] = useState("0")
     const [ordBin6, setOrdBin6] = useState("")
     const [ordLast4, setOrdLast4] = useState("")
     const [ordHolder, setOrdHolder] = useState("")
+    const [ordBillingAddress, setOrdBillingAddress] = useState("")
+    const [ordBillingCity, setOrdBillingCity] = useState("")
+    const [ordBillingState, setOrdBillingState] = useState("")
+    const [ordBillingZip, setOrdBillingZip] = useState("")
+    const [ordBillingCountry, setOrdBillingCountry] = useState("US")
+    const [ordIssuerNotes, setOrdIssuerNotes] = useState("")
     const [ordRevealUrl, setOrdRevealUrl] = useState("")
     const [ordBtTokenId, setOrdBtTokenId] = useState("")
     const [ordExpMonth, setOrdExpMonth] = useState("12")
@@ -341,10 +502,20 @@ export default function VcartoneOperator() {
 
     // Manual Add Card modal
     const [addingCardUser, setAddingCardUser] = useState<OpsUser | null>(null)
+    const [mcPlanId, setMcPlanId] = useState("")
     const [mcBrand, setMcBrand] = useState<"Visa" | "Mastercard">("Visa")
+    const [mcModel, setMcModel] = useState<VCardModel>("virtual")
+    const [mcReloadable, setMcReloadable] = useState(true)
+    const [mcTopupFeePct, setMcTopupFeePct] = useState("0")
     const [mcBin6, setMcBin6] = useState("")
     const [mcLast4, setMcLast4] = useState("")
     const [mcHolder, setMcHolder] = useState("")
+    const [mcBillingAddress, setMcBillingAddress] = useState("")
+    const [mcBillingCity, setMcBillingCity] = useState("")
+    const [mcBillingState, setMcBillingState] = useState("")
+    const [mcBillingZip, setMcBillingZip] = useState("")
+    const [mcBillingCountry, setMcBillingCountry] = useState("US")
+    const [mcIssuerNotes, setMcIssuerNotes] = useState("")
     const [mcRevealUrl, setMcRevealUrl] = useState("")
     const [mcBtTokenId, setMcBtTokenId] = useState("")
     const [mcExpMonth, setMcExpMonth] = useState("12")
@@ -353,12 +524,28 @@ export default function VcartoneOperator() {
     const [mcBalance, setMcBalance] = useState("0")
     const [mcLimit, setMcLimit] = useState("5000")
 
-    // Adjust Card Balance modal
+    // Adjust Card Balance & Edit Details modal
     const [adjustingCard, setAdjustingCard] = useState<OpsCard | null>(null)
     const [adjMode, setAdjMode] = useState<"set" | "delta">("delta")
     const [adjAmount, setAdjAmount] = useState("")
     const [adjStatus, setAdjStatus] = useState<"active" | "frozen" | "expired">("active")
     const [adjReason, setAdjReason] = useState("")
+    const [adjShowDetails, setAdjShowDetails] = useState(false)
+    const [adjLabel, setAdjLabel] = useState("")
+    const [adjModel, setAdjModel] = useState<VCardModel>("virtual")
+    const [adjReloadable, setAdjReloadable] = useState(true)
+    const [adjTopupFeePct, setAdjTopupFeePct] = useState("0")
+    const [adjLimit, setAdjLimit] = useState("5000")
+    const [adjBin6, setAdjBin6] = useState("")
+    const [adjHolder, setAdjHolder] = useState("")
+    const [adjBillingAddress, setAdjBillingAddress] = useState("")
+    const [adjBillingCity, setAdjBillingCity] = useState("")
+    const [adjBillingState, setAdjBillingState] = useState("")
+    const [adjBillingZip, setAdjBillingZip] = useState("")
+    const [adjBillingCountry, setAdjBillingCountry] = useState("US")
+    const [adjIssuerNotes, setAdjIssuerNotes] = useState("")
+    const [adjRevealUrl, setAdjRevealUrl] = useState("")
+    const [adjBtTokenId, setAdjBtTokenId] = useState("")
 
     // Transactions tab: Visual Picker + Simple Click Mode + Optional Bulk Paste
     const [custSearch, setCustSearch] = useState("")
@@ -372,6 +559,9 @@ export default function VcartoneOperator() {
     const [sStatus, setSStatus] = useState<TxStatus>("completed")
     const [sDate, setSDate] = useState(new Date().toISOString().slice(0, 10))
     const [bulkText, setBulkText] = useState("")
+
+    // Support Ticket replies
+    const [ticketReplyDrafts, setTicketReplyDrafts] = useState<Record<string, string>>({})
 
     // Staff Access tab
     const [staffEmail, setStaffEmail] = useState("")
@@ -428,15 +618,15 @@ export default function VcartoneOperator() {
         background: C.surface,
         border: `1px solid ${C.border}`,
         borderRadius: 10,
-        padding: "11px 13px",
+        padding: "10px 12px",
         color: C.ink,
-        fontSize: 14,
+        fontSize: 13.5,
         fontFamily: C.font,
         outline: "none",
     }
 
     const primaryBtn: CSSProperties = {
-        padding: "10px 17px",
+        padding: "10px 16px",
         borderRadius: 10,
         border: "none",
         background: C.primary,
@@ -449,7 +639,7 @@ export default function VcartoneOperator() {
     }
 
     const ghostBtn: CSSProperties = {
-        padding: "9px 14px",
+        padding: "9px 13px",
         borderRadius: 10,
         border: `1px solid ${C.border}`,
         background: C.surface,
@@ -462,8 +652,18 @@ export default function VcartoneOperator() {
         whiteSpace: "nowrap",
     }
 
-    const loadOverview = async () => {
-        const res = await apiRequest<OpsOverview>("/api/operator/overview")
+    const copyText = (text: string, label: string) => {
+        if (!text) return
+        void navigator.clipboard?.writeText(text).then(() => {
+            setCopiedNote(label)
+            window.setTimeout(() => setCopiedNote(""), 2200)
+        })
+    }
+
+    const loadOverview = async (queryOverride?: string) => {
+        const q = (queryOverride !== undefined ? queryOverride : serverQuery).trim()
+        const url = q ? `/api/operator/overview?q=${encodeURIComponent(q)}` : "/api/operator/overview"
+        const res = await apiRequest<OpsOverview>(url)
         if (res.status === 401) {
             setAuthState("unauthenticated")
             setChecking(false)
@@ -503,12 +703,88 @@ export default function VcartoneOperator() {
             setChecking(false)
             return
         }
-        await loadOverview()
+        await loadOverview("")
     }
 
     useEffect(() => {
         void verifySessionAndLoad()
     }, [])
+
+    const openIssueOrderModal = (o: OpsOrder) => {
+        const planMeta = findOpsPlan(o.plan_id, o.plan)
+        const startLoad = o.initial_load_usd != null ? Number(o.initial_load_usd) : 0
+        setApprovingOrder(o)
+        setOrdBrand("Visa")
+        setOrdModel(planMeta ? planMeta.cardModel : "virtual")
+        setOrdReloadable(planMeta ? planMeta.cardModel !== "gift_onetime" : true)
+        setOrdTopupFeePct(String(planMeta ? planMeta.topUpFeePct : 0))
+        setOrdLabel(o.plan)
+        setOrdBin6("")
+        setOrdLast4("")
+        setOrdHolder(o.user_name || "")
+        setOrdBillingAddress("")
+        setOrdBillingCity("")
+        setOrdBillingState("")
+        setOrdBillingZip("")
+        setOrdBillingCountry("US")
+        setOrdIssuerNotes("")
+        setOrdRevealUrl("")
+        setOrdBtTokenId("")
+        setOrdExpMonth("12")
+        setOrdExpYear("2029")
+        setOrdBalance(startLoad > 0 ? startLoad.toFixed(2) : "0")
+        setOrdLimit(String(planMeta ? planMeta.defaultLimitUsd : 5000))
+        setOrdNote("")
+    }
+
+    const openManualAddCardModal = (u: OpsUser) => {
+        setAddingCardUser(u)
+        setMcPlanId("")
+        setMcBrand("Visa")
+        setMcModel("virtual")
+        setMcReloadable(true)
+        setMcTopupFeePct("0")
+        setMcBin6("")
+        setMcLast4("")
+        setMcHolder(u.name || "")
+        setMcBillingAddress("")
+        setMcBillingCity("")
+        setMcBillingState("")
+        setMcBillingZip("")
+        setMcBillingCountry("US")
+        setMcIssuerNotes("")
+        setMcRevealUrl("")
+        setMcBtTokenId("")
+        setMcExpMonth("12")
+        setMcExpYear("2029")
+        setMcLabel("Virtual Card")
+        setMcBalance("0")
+        setMcLimit("5000")
+    }
+
+    const openEditCardModal = (c: OpsCard, expandDetails = false) => {
+        setAdjustingCard(c)
+        setAdjMode("delta")
+        setAdjAmount("")
+        setAdjStatus(c.status === "frozen" || c.status === "expired" ? c.status : "active")
+        setAdjReason("")
+        setAdjShowDetails(expandDetails)
+        setAdjLabel(c.label || "Virtual Card")
+        setAdjModel((c.card_model as VCardModel) || "virtual")
+        setAdjReloadable(c.is_reloadable === undefined || c.is_reloadable === null ? true : Boolean(c.is_reloadable))
+        setAdjTopupFeePct(String(c.topup_fee_pct ?? 0))
+        setAdjLimit(String(c.spending_limit_usd ?? 5000))
+        setAdjBin6(c.bin_first6 || "")
+        setAdjHolder(c.cardholder_name || "")
+        setAdjBillingAddress(c.billing_address || "")
+        setAdjBillingCity(c.billing_city || "")
+        setAdjBillingState(c.billing_state || "")
+        setAdjBillingZip(c.billing_zip || "")
+        setAdjBillingCountry(c.billing_country || "US")
+        setAdjIssuerNotes(c.issuer_notes || "")
+        setAdjRevealUrl(c.secure_reveal_url || "")
+        setAdjBtTokenId(c.bt_token_id || "")
+    }
 
     const handleStaffLogin = async (e: FormEvent) => {
         e.preventDefault()
@@ -547,16 +823,22 @@ export default function VcartoneOperator() {
         e.preventDefault()
         if (!approvingOrder) return
         const startBal = Number(ordBalance || 0)
+        const billingSummary = [ordBillingAddress, ordBillingCity, ordBillingState, ordBillingZip, ordBillingCountry]
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .join(", ")
+
         setConfirmDialog({
             title: "Confirm Card Issuance",
-            subtitle: `Please double-check the card details before issuing to ${approvingOrder.user_name || approvingOrder.user_email}.`,
+            subtitle: `Double-check card, vault, and billing details before issuing to ${approvingOrder.user_name || approvingOrder.user_email}.`,
             rows: [
                 { label: "Customer", value: `${approvingOrder.user_name || "Customer"} (${approvingOrder.user_email})` },
                 { label: "Card", value: `${ordBrand} ${ordBin6 ? ordBin6 + "••" : "••••"} •••• ${ordLast4} (Exp ${String(ordExpMonth).padStart(2, "0")}/${String(ordExpYear).slice(-2)})` },
+                { label: "Model & Top-Up", value: `${modelLabel(ordModel)} · ${ordReloadable ? `Reloadable (${Number(ordTopupFeePct || 0)}% fee)` : "One-Time (Non-reloadable)"}` },
                 { label: "Cardholder Name", value: ordHolder || approvingOrder.user_name || "—" },
+                { label: "Billing ZIP", value: ordBillingZip.trim() || "—", highlight: Boolean(ordBillingZip.trim()) },
+                { label: "Billing Address", value: billingSummary || "—" },
                 { label: "Vault Token", value: ordBtTokenId ? `Basis Theory (${ordBtTokenId.slice(0, 10)}…)` : "None" },
-                { label: "Secure Reveal Link", value: ordRevealUrl ? "Attached (HTTPS)" : "None" },
-                { label: "Label", value: ordLabel || approvingOrder.plan },
                 { label: "Starting Balance", value: `$${startBal.toFixed(2)} USD`, highlight: true },
                 { label: "Monthly Limit", value: `$${Number(ordLimit || 5000).toLocaleString()} USD` },
             ],
@@ -571,9 +853,18 @@ export default function VcartoneOperator() {
                     body: JSON.stringify({
                         order_id: approvingOrder.id,
                         brand: ordBrand,
+                        card_model: ordModel,
+                        is_reloadable: ordReloadable,
+                        topup_fee_pct: Number(ordTopupFeePct || 0),
                         bin_first6: ordBin6 || undefined,
                         last4: ordLast4,
                         cardholder_name: ordHolder || undefined,
+                        billing_address: ordBillingAddress.trim() || undefined,
+                        billing_city: ordBillingCity.trim() || undefined,
+                        billing_state: ordBillingState.trim() || undefined,
+                        billing_zip: ordBillingZip.trim() || undefined,
+                        billing_country: ordBillingCountry.trim() || undefined,
+                        issuer_notes: ordIssuerNotes.trim() || undefined,
                         secure_reveal_url: ordRevealUrl || undefined,
                         bt_token_id: ordBtTokenId || undefined,
                         exp_month: Number(ordExpMonth),
@@ -586,7 +877,7 @@ export default function VcartoneOperator() {
                 })
                 setBusy(false)
                 if (!res.ok) return setErr(res.error || "Failed to approve order.")
-                setMsg(`Card ${ordBrand} •••• ${ordLast4} issued to ${approvingOrder.user_email}. An email notification has been sent.`)
+                setMsg(`Card ${ordBrand} •••• ${ordLast4} issued to ${approvingOrder.user_email}. Email notification sent.`)
                 setApprovingOrder(null)
                 setOrdBtTokenId("")
                 await loadOverview()
@@ -628,20 +919,22 @@ export default function VcartoneOperator() {
         const matchingCard = data?.cards.find((c) => c.id === approvingTopup.card_id)
         const curBal = Number(matchingCard?.balance_usd ?? 0)
         const newBal = Number((curBal + amt).toFixed(2))
+        const expectedDue = Number(approvingTopup.total_due_usd ?? approvingTopup.requested_amount_usd)
         const diff = Math.abs(amt - Number(approvingTopup.requested_amount_usd)) > 0.009
         const big = amt >= 500
         setConfirmDialog({
             title: "Confirm Balance Credit",
-            subtitle: "Please verify the exact amount received on-chain before crediting the customer's card.",
+            subtitle: "Verify the on-chain crypto transfer matches Expected Crypto Paid before crediting the card.",
             rows: [
                 { label: "Customer", value: `${approvingTopup.user_name || "Customer"} (${approvingTopup.user_email})` },
                 { label: "Card", value: `${approvingTopup.card_brand} •••• ${approvingTopup.card_last4}` },
-                { label: "Requested Amount", value: `$${Number(approvingTopup.requested_amount_usd).toFixed(2)}` },
-                { label: "Amount to Credit", value: `+$${amt.toFixed(2)}`, highlight: true },
+                { label: "Expected Crypto Paid", value: `$${expectedDue.toFixed(2)} (${approvingTopup.network})` },
+                { label: "Requested Card Load", value: `$${Number(approvingTopup.requested_amount_usd).toFixed(2)}` },
+                { label: "Amount to Credit Card", value: `+$${amt.toFixed(2)}`, highlight: true },
                 { label: "New Card Balance", value: `$${curBal.toFixed(2)} → $${newBal.toFixed(2)}`, highlight: true },
             ],
             warning: diff
-                ? `Amount ($${amt.toFixed(2)}) differs from customer's requested amount ($${Number(approvingTopup.requested_amount_usd).toFixed(2)}).`
+                ? `Credit amount ($${amt.toFixed(2)}) differs from requested card load ($${Number(approvingTopup.requested_amount_usd).toFixed(2)}).`
                 : big
                   ? `Large top-up ($${amt.toFixed(2)}). Please double-check the payment transaction.`
                   : undefined,
@@ -673,7 +966,7 @@ export default function VcartoneOperator() {
             subtitle: `No funds will be added to ${t.card_brand} •••• ${t.card_last4}.`,
             rows: [
                 { label: "Customer", value: `${t.user_name || "Customer"} (${t.user_email})` },
-                { label: "Requested", value: `$${Number(t.requested_amount_usd).toFixed(2)}` },
+                { label: "Requested Load", value: `$${Number(t.requested_amount_usd).toFixed(2)}` },
             ],
             confirmLabel: "Reject Top-Up",
             danger: true,
@@ -697,15 +990,21 @@ export default function VcartoneOperator() {
         e.preventDefault()
         if (!addingCardUser) return
         const bal = Number(mcBalance || 0)
+        const billingSummary = [mcBillingAddress, mcBillingCity, mcBillingState, mcBillingZip, mcBillingCountry]
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .join(", ")
+
         setConfirmDialog({
             title: "Attach New Card to Customer",
             rows: [
                 { label: "Customer", value: `${addingCardUser.name} (${addingCardUser.email})` },
                 { label: "Card", value: `${mcBrand} ${mcBin6 ? mcBin6 + "••" : "••••"} •••• ${mcLast4} (Exp ${String(mcExpMonth).padStart(2, "0")}/${String(mcExpYear).slice(-2)})` },
+                { label: "Model & Top-Up", value: `${modelLabel(mcModel)} · ${mcReloadable ? `Reloadable (${Number(mcTopupFeePct || 0)}% fee)` : "One-Time (Non-reloadable)"}` },
                 { label: "Cardholder Name", value: mcHolder || addingCardUser.name || "—" },
+                { label: "Billing ZIP", value: mcBillingZip.trim() || "—", highlight: Boolean(mcBillingZip.trim()) },
+                { label: "Billing Address", value: billingSummary || "—" },
                 { label: "Vault Token", value: mcBtTokenId ? `Basis Theory (${mcBtTokenId.slice(0, 10)}…)` : "None" },
-                { label: "Secure Reveal Link", value: mcRevealUrl ? "Attached (HTTPS)" : "None" },
-                { label: "Label", value: mcLabel },
                 { label: "Starting Balance", value: `$${bal.toFixed(2)}`, highlight: true },
                 { label: "Spending Limit", value: `$${Number(mcLimit || 5000).toLocaleString()}` },
             ],
@@ -719,10 +1018,20 @@ export default function VcartoneOperator() {
                     method: "POST",
                     body: JSON.stringify({
                         user_id: addingCardUser.id,
+                        plan_id: mcPlanId || undefined,
                         brand: mcBrand,
+                        card_model: mcModel,
+                        is_reloadable: mcReloadable,
+                        topup_fee_pct: Number(mcTopupFeePct || 0),
                         bin_first6: mcBin6 || undefined,
                         last4: mcLast4,
                         cardholder_name: mcHolder || undefined,
+                        billing_address: mcBillingAddress.trim() || undefined,
+                        billing_city: mcBillingCity.trim() || undefined,
+                        billing_state: mcBillingState.trim() || undefined,
+                        billing_zip: mcBillingZip.trim() || undefined,
+                        billing_country: mcBillingCountry.trim() || undefined,
+                        issuer_notes: mcIssuerNotes.trim() || undefined,
                         secure_reveal_url: mcRevealUrl || undefined,
                         bt_token_id: mcBtTokenId || undefined,
                         exp_month: Number(mcExpMonth),
@@ -746,20 +1055,31 @@ export default function VcartoneOperator() {
         e.preventDefault()
         if (!adjustingCard) return
         const cur = Number(adjustingCard.balance_usd ?? 0)
-        const rawAmt = adjAmount === "" ? null : Number(adjAmount)
+        const rawAmt = adjAmount.trim() === "" ? null : Number(adjAmount)
         const nextBal = rawAmt === null ? cur : adjMode === "delta" ? Number((cur + rawAmt).toFixed(2)) : Number(rawAmt.toFixed(2))
+        if (nextBal < 0) {
+            setErr("Card balance cannot become negative.")
+            return
+        }
         const delta = Number((nextBal - cur).toFixed(2))
+        const billingSummary = [adjBillingAddress, adjBillingCity, adjBillingState, adjBillingZip, adjBillingCountry]
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .join(", ")
+
         setConfirmDialog({
-            title: "Confirm Balance & Status Update",
+            title: "Confirm Card Update",
             rows: [
                 { label: "Customer", value: `${adjustingCard.user_name || "Customer"} (${adjustingCard.user_email})` },
-                { label: "Card", value: `${adjustingCard.brand} •••• ${adjustingCard.last4}` },
-                { label: "Balance Change", value: `$${cur.toFixed(2)} → $${nextBal.toFixed(2)} (${delta >= 0 ? "+" : ""}$${delta.toFixed(2)})`, highlight: true },
-                { label: "Card Status", value: adjStatus.toUpperCase() },
+                { label: "Card", value: `${adjustingCard.brand} •••• ${adjustingCard.last4} (${adjLabel})` },
+                { label: "Balance Change", value: `$${cur.toFixed(2)} → $${nextBal.toFixed(2)} (${delta >= 0 ? "+" : ""}$${delta.toFixed(2)})`, highlight: delta !== 0 },
+                { label: "Status & Model", value: `${adjStatus.toUpperCase()} · ${modelLabel(adjModel)} (${adjReloadable ? "Reloadable" : "One-Time"})` },
+                { label: "Billing ZIP", value: adjBillingZip.trim() || "—" },
+                { label: "Billing Address", value: billingSummary || "—" },
                 { label: "Reason Note", value: adjReason || "—" },
             ],
             warning: Math.abs(delta) >= 500 ? `Large balance change (${delta >= 0 ? "+" : ""}$${delta.toFixed(2)}). Please double-check.` : undefined,
-            confirmLabel: "Save Changes",
+            confirmLabel: "Save Card Changes",
             onConfirm: async () => {
                 setBusy(true)
                 setErr("")
@@ -772,10 +1092,25 @@ export default function VcartoneOperator() {
                         balance_usd: rawAmt === null ? undefined : rawAmt,
                         status: adjStatus,
                         reason: adjReason,
+                        label: adjLabel,
+                        card_model: adjModel,
+                        is_reloadable: adjReloadable,
+                        topup_fee_pct: Number(adjTopupFeePct || 0),
+                        spending_limit_usd: Number(adjLimit || 5000),
+                        bin_first6: adjBin6,
+                        cardholder_name: adjHolder,
+                        billing_address: adjBillingAddress,
+                        billing_city: adjBillingCity,
+                        billing_state: adjBillingState,
+                        billing_zip: adjBillingZip,
+                        billing_country: adjBillingCountry,
+                        issuer_notes: adjIssuerNotes,
+                        secure_reveal_url: adjRevealUrl,
+                        bt_token_id: adjBtTokenId,
                     }),
                 })
                 setBusy(false)
-                if (!res.ok) return setErr(res.error || "Failed to adjust card balance.")
+                if (!res.ok) return setErr(res.error || "Failed to update card.")
                 setMsg(`Updated ${adjustingCard.brand} •••• ${adjustingCard.last4} — balance $${Number(res.data.card?.balance_usd ?? 0).toFixed(2)} (${res.data.card?.status || adjStatus}).`)
                 setAdjustingCard(null)
                 await loadOverview()
@@ -790,6 +1125,9 @@ export default function VcartoneOperator() {
         if (!Number.isFinite(amt) || amt <= 0) return setErr("Please enter a valid positive dollar amount.")
         const curBal = selectedCard ? Number(selectedCard.balance_usd ?? 0) : null
         const newBal = selectedCard && txAdjustBal && sStatus === "completed" ? Number((curBal! + singleTxDelta).toFixed(2)) : curBal
+        if (newBal !== null && newBal < 0) {
+            return setErr(`Insufficient card balance ($${curBal?.toFixed(2)}) for a $${amt.toFixed(2)} deduction.`)
+        }
 
         setConfirmDialog({
             title: "Confirm Transaction Entry",
@@ -837,6 +1175,9 @@ export default function VcartoneOperator() {
         if (parsedPreview.length === 0) return setErr("No valid transaction lines found.")
         const curBal = selectedCard ? Number(selectedCard.balance_usd ?? 0) : null
         const newBal = selectedCard && txAdjustBal ? Number((curBal! + previewNetDelta).toFixed(2)) : curBal
+        if (newBal !== null && newBal < 0) {
+            return setErr(`Net deduction exceeds current card balance ($${curBal?.toFixed(2)}).`)
+        }
 
         setConfirmDialog({
             title: `Import ${parsedPreview.length} Transactions?`,
@@ -915,14 +1256,17 @@ export default function VcartoneOperator() {
         })
     }
 
-    const handleKycReview = (k: OpsKyc, decision: "approved" | "rejected") => {
+    const handleKycReview = (k: OpsKyc, decision: "approved" | "rejected", tier: 1 | 2 = 1) => {
         setConfirmDialog({
-            title: decision === "approved" ? "Approve KYC Tier 1?" : "Reject KYC Request?",
+            title: decision === "approved" ? `Approve KYC Tier ${tier}?` : "Reject KYC Request?",
             rows: [
                 { label: "Applicant", value: `${k.full_name} (${k.user_email})` },
                 { label: "Country / Doc", value: `${k.country} · ${k.doc_type}` },
+                ...(decision === "approved"
+                    ? [{ label: "Granted Limits", value: tier === 2 ? "Tier 2 ($100k/order · $500k/30d)" : "Tier 1 ($5k/order · $25k/30d)", highlight: true }]
+                    : []),
             ],
-            confirmLabel: decision === "approved" ? "Approve Tier 1" : "Reject Request",
+            confirmLabel: decision === "approved" ? `Approve Tier ${tier}` : "Reject Request",
             danger: decision === "rejected",
             onConfirm: async () => {
                 setBusy(true)
@@ -930,11 +1274,11 @@ export default function VcartoneOperator() {
                 setMsg("")
                 const res = await apiRequest("/api/operator/kyc/review", {
                     method: "POST",
-                    body: JSON.stringify({ kyc_id: k.id, decision, note: "" }),
+                    body: JSON.stringify({ kyc_id: k.id, decision, tier, note: "" }),
                 })
                 setBusy(false)
                 if (!res.ok) return setErr(res.error || "Failed to review KYC.")
-                setMsg(`KYC request ${decision}.`)
+                setMsg(decision === "approved" ? `KYC approved at Tier ${tier}.` : "KYC request rejected.")
                 await loadOverview()
             },
         })
@@ -954,6 +1298,72 @@ export default function VcartoneOperator() {
         await loadOverview()
     }
 
+    const handleTicketReply = async (ticket: OpsTicket) => {
+        const replyText = (ticketReplyDrafts[ticket.id] || "").trim()
+        if (!replyText) return
+        setBusy(true)
+        setErr("")
+        setMsg("")
+        const nextStatus = ticket.status === "open" ? "in_progress" : ticket.status
+        const res = await apiRequest("/api/operator/tickets/update", {
+            method: "POST",
+            body: JSON.stringify({
+                ticket_id: ticket.id,
+                status: nextStatus,
+                reply_message: replyText,
+            }),
+        })
+        setBusy(false)
+        if (!res.ok) return setErr(res.error || "Failed to send ticket reply.")
+        setTicketReplyDrafts((prev) => ({ ...prev, [ticket.id]: "" }))
+        setMsg(`Reply sent to ${ticket.user_email || "customer"}.`)
+        await loadOverview()
+    }
+
+    const handleUpdateCustomerTier = async (u: OpsUser, nextTier: number) => {
+        setBusy(true)
+        setErr("")
+        setMsg("")
+        const res = await apiRequest("/api/operator/staff/role", {
+            method: "POST",
+            body: JSON.stringify({ user_id: u.id, kyc_tier: nextTier }),
+        })
+        setBusy(false)
+        if (!res.ok) return setErr(res.error || "Unable to update KYC tier.")
+        setMsg(`Updated ${u.email} to KYC Tier ${nextTier}.`)
+        await loadOverview()
+    }
+
+    const handleToggleUserSuspend = (u: OpsUser) => {
+        const nextStatus = u.status === "suspended" ? "active" : "suspended"
+        setConfirmDialog({
+            title: nextStatus === "suspended" ? "Suspend Customer Account?" : "Re-Activate Customer Account?",
+            subtitle:
+                nextStatus === "suspended"
+                    ? "All active sessions for this user will be signed out immediately."
+                    : "The customer will be able to sign in and place orders again.",
+            rows: [
+                { label: "Customer", value: `${u.name} (${u.email})` },
+                { label: "New Status", value: nextStatus.toUpperCase(), highlight: true },
+            ],
+            confirmLabel: nextStatus === "suspended" ? "Suspend Account" : "Activate Account",
+            danger: nextStatus === "suspended",
+            onConfirm: async () => {
+                setBusy(true)
+                setErr("")
+                setMsg("")
+                const res = await apiRequest("/api/operator/staff/role", {
+                    method: "POST",
+                    body: JSON.stringify({ user_id: u.id, status: nextStatus }),
+                })
+                setBusy(false)
+                if (!res.ok) return setErr(res.error || "Unable to update account status.")
+                setMsg(`Account ${u.email} is now ${nextStatus}.`)
+                await loadOverview()
+            },
+        })
+    }
+
     const handleGrantStaff = async (e: FormEvent) => {
         e.preventDefault()
         const email = staffEmail.trim().toLowerCase()
@@ -967,7 +1377,7 @@ export default function VcartoneOperator() {
         })
         setBusy(false)
         if (!res.ok) return setErr(res.error || "Could not grant staff access.")
-        setMsg(`Staff access granted to ${email}. They can now sign in at vcartone.com/ops.`)
+        setMsg(`Staff access granted to ${email}.`)
         setStaffEmail("")
         await loadOverview()
     }
@@ -1016,13 +1426,13 @@ export default function VcartoneOperator() {
                         <img src="/vcartone-logo.jpg" alt="Vcartone" width={36} height={36} style={{ borderRadius: 10, objectFit: "cover" }} />
                         <div>
                             <div style={{ fontSize: 15, fontWeight: 700, color: C.ink }}>Vcartone Staff Portal</div>
-                            <div style={{ fontSize: 12, color: C.muted }}>Authorized team members only</div>
+                            <div style={{ fontSize: 12, color: C.muted }}>Authorized operator console</div>
                         </div>
                     </div>
 
                     <h1 style={{ margin: "0 0 6px", fontSize: 22, fontWeight: 700, color: C.ink }}>Sign in to manage orders</h1>
                     <p style={{ margin: "0 0 20px", fontSize: 13.5, color: C.muted, lineHeight: 1.5 }}>
-                        Use your staff email and password to review payments, issue cards, and update balances.
+                        Use your operator email and password to review crypto payments, issue cards with billing details, and update balances.
                     </p>
 
                     {loginErr && (
@@ -1079,7 +1489,7 @@ export default function VcartoneOperator() {
                     </div>
                     <h1 style={{ margin: "0 0 10px", fontSize: 22, color: C.ink }}>This account doesn&rsquo;t have staff access</h1>
                     <p style={{ margin: "0 0 22px", fontSize: 14, color: C.muted, lineHeight: 1.6 }}>
-                        You are signed in as <strong>{currentEmail}</strong>. Ask the site owner to enable staff access for this email, or switch to a staff account.
+                        You are signed in as <strong>{currentEmail}</strong>. Switch to your admin account or return to your customer dashboard.
                     </p>
                     <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
                         <Link to="/account" style={ghostBtn}>Go to My Account</Link>
@@ -1106,36 +1516,70 @@ export default function VcartoneOperator() {
         { key: "transactions", label: "Transactions", count: (data.transactions || []).length },
         { key: "users", label: "Users & Cards", count: data.stats.totalCards },
         { key: "kyc", label: "KYC Reviews", count: data.stats.pendingKyc },
-        { key: "tickets", label: "Support", count: data.stats.openTickets },
+        { key: "tickets", label: "Support & Inbox", count: data.stats.openTickets },
+        { key: "audit", label: "Audit Log", count: (data.auditLogs || []).length },
         { key: "staff", label: "Staff Access", count: data.users.filter((u) => u.role === "admin").length },
     ]
 
     const staffMembers = data.users.filter((u) => u.role === "admin")
 
     return (
-        <div style={{ maxWidth: 1180, margin: "0 auto", padding: "20px 16px max(56px, env(safe-area-inset-bottom))", fontFamily: C.font, color: C.ink }}>
+        <div style={{ maxWidth: 1200, margin: "0 auto", padding: "20px 16px max(56px, env(safe-area-inset-bottom))", fontFamily: C.font, color: C.ink }}>
             {/* Top Bar */}
-            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 14, marginBottom: 20 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 14, marginBottom: 18 }}>
                 <div>
                     <div style={{ fontSize: 11.5, fontWeight: 700, color: C.primary, letterSpacing: "0.1em", textTransform: "uppercase" }}>
-                        Vcartone Staff Portal
+                        Vcartone Operator Console
                     </div>
                     <h1 style={{ margin: "4px 0 4px", fontSize: 26, fontWeight: 700, letterSpacing: "-0.025em" }}>
-                        Orders, Cards &amp; Customer Balances
+                        Orders, Cards, Billing &amp; Balances
                     </h1>
                     <p style={{ margin: 0, fontSize: 13.5, color: C.muted }}>
-                        Signed in as <strong>{currentEmail}</strong> · Every balance and card change asks for confirmation first.
+                        Signed in as <strong>{currentEmail}</strong> · Real-time card vault, US billing ZIP, and balance controls.
                     </p>
                 </div>
-                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault()
+                            void loadOverview(serverQuery)
+                        }}
+                        style={{ display: "flex", gap: 6 }}
+                    >
+                        <input
+                            value={serverQuery}
+                            onChange={(e) => setServerQuery(e.target.value)}
+                            placeholder="Search email, order ID, TX…"
+                            style={{ ...inputStyle, width: 210, padding: "8px 11px", fontSize: 12.5 }}
+                        />
+                        <button type="submit" style={ghostBtn}>Search</button>
+                        {serverQuery && (
+                            <button
+                                type="button"
+                                style={ghostBtn}
+                                onClick={() => {
+                                    setServerQuery("")
+                                    void loadOverview("")
+                                }}
+                            >
+                                Clear
+                            </button>
+                        )}
+                    </form>
                     <button type="button" onClick={() => void loadOverview()} style={ghostBtn}>Refresh</button>
-                    <button type="button" onClick={() => void handleSwitchAccount()} style={ghostBtn}>Sign Out</button>
                     <button type="button" onClick={() => navigate("/account")} style={ghostBtn}>My Account</button>
+                    <button type="button" onClick={() => void handleSwitchAccount()} style={ghostBtn}>Sign Out</button>
                 </div>
             </div>
 
+            {copiedNote && (
+                <div style={{ marginBottom: 12, padding: "9px 13px", borderRadius: 10, background: C.primarySoft, border: "1px solid #BFDBFE", color: C.primary, fontSize: 12.5, fontWeight: 600 }}>
+                    ✓ Copied {copiedNote} to clipboard.
+                </div>
+            )}
+
             {/* KPI Strip */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(175px, 1fr))", gap: 12, marginBottom: 20 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 12, marginBottom: 20 }}>
                 <div style={{ ...card, padding: "15px 18px" }}>
                     <div style={{ fontSize: 12, color: C.muted }}>Pending Orders</div>
                     <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{data.stats.pendingOrders}</div>
@@ -1145,8 +1589,8 @@ export default function VcartoneOperator() {
                     <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{data.stats.pendingTopups}</div>
                 </div>
                 <div style={{ ...card, padding: "15px 18px" }}>
-                    <div style={{ fontSize: 12, color: C.muted }}>Pending KYC</div>
-                    <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{data.stats.pendingKyc}</div>
+                    <div style={{ fontSize: 12, color: C.muted }}>Total Customers</div>
+                    <div style={{ fontSize: 24, fontWeight: 700, marginTop: 4 }}>{data.stats.totalUsers}</div>
                 </div>
                 <div style={{ ...card, padding: "15px 18px" }}>
                     <div style={{ fontSize: 12, color: C.muted }}>Issued Cards</div>
@@ -1173,7 +1617,7 @@ export default function VcartoneOperator() {
                                 display: "inline-flex",
                                 alignItems: "center",
                                 gap: 7,
-                                padding: "9px 15px",
+                                padding: "9px 14px",
                                 borderRadius: 10,
                                 border: `1px solid ${active ? "#BFDBFE" : C.border}`,
                                 background: active ? C.primarySoft : C.surface,
@@ -1210,9 +1654,9 @@ export default function VcartoneOperator() {
                                 <thead>
                                     <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
                                         <th style={{ padding: "10px 8px" }}>Customer</th>
-                                        <th style={{ padding: "10px 8px" }}>Card Plan</th>
+                                        <th style={{ padding: "10px 8px" }}>Card Plan &amp; Shipping</th>
                                         <th style={{ padding: "10px 8px" }}>Payment Proof</th>
-                                        <th style={{ padding: "10px 8px" }}>Amount</th>
+                                        <th style={{ padding: "10px 8px" }}>Breakdown</th>
                                         <th style={{ padding: "10px 8px" }}>Status</th>
                                         <th style={{ padding: "10px 8px", textAlign: "right" }}>Actions</th>
                                     </tr>
@@ -1220,26 +1664,49 @@ export default function VcartoneOperator() {
                                 <tbody>
                                     {data.orders.map((o) => {
                                         const link = safeHttpsHref(o.tx_link)
+                                        const hasShipping = Boolean(o.shipping_address)
+                                        const shippingLine = [o.shipping_name, o.shipping_address, o.shipping_city, o.shipping_postal_code, o.shipping_country, o.shipping_phone]
+                                            .filter(Boolean)
+                                            .join(", ")
                                         return (
                                             <tr key={o.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
                                                 <td style={{ padding: "12px 8px" }}>
                                                     <div style={{ fontWeight: 700 }}>{o.user_name || "Customer"}</div>
                                                     <div style={{ color: C.muted, fontSize: 12 }}>{o.user_email}</div>
+                                                    <div style={{ color: C.muted, fontSize: 11, fontFamily: "ui-monospace, monospace", marginTop: 2 }}>{o.id}</div>
                                                 </td>
-                                                <td style={{ padding: "12px 8px" }}>
+                                                <td style={{ padding: "12px 8px", maxWidth: 260 }}>
                                                     <div style={{ fontWeight: 600 }}>{o.plan}</div>
                                                     <div style={{ color: C.muted, fontSize: 12 }}>{o.network}</div>
+                                                    {hasShipping && (
+                                                        <div style={{ marginTop: 5, padding: "5px 8px", borderRadius: 8, background: C.surfaceMuted, border: `1px solid ${C.border}`, fontSize: 11.5, color: C.text }}>
+                                                            <strong>Ship to:</strong> {shippingLine}
+                                                        </div>
+                                                    )}
                                                 </td>
-                                                <td style={{ padding: "12px 8px", maxWidth: 230, wordBreak: "break-all" }}>
+                                                <td style={{ padding: "12px 8px", maxWidth: 220, wordBreak: "break-all" }}>
                                                     {link && (
                                                         <a href={link} target="_blank" rel="noopener noreferrer" style={{ color: C.primary, fontWeight: 600, textDecoration: "underline", display: "inline-block", marginBottom: 4 }}>
                                                             Check Payment Link ↗
                                                         </a>
                                                     )}
                                                     {o.tx_hash && <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 11.5, color: C.text }}>{o.tx_hash}</div>}
-                                                    {!link && !o.tx_hash && <span style={{ color: C.muted }}>Not provided</span>}
+                                                    {!link && !o.tx_hash && <span style={{ color: C.muted }}>Awaiting TX</span>}
                                                 </td>
-                                                <td style={{ padding: "12px 8px", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>${Number(o.amount_usd).toFixed(2)}</td>
+                                                <td style={{ padding: "12px 8px", fontVariantNumeric: "tabular-nums" }}>
+                                                    <div style={{ fontWeight: 700 }}>${Number(o.amount_usd).toFixed(2)} total</div>
+                                                    {o.initial_load_usd != null && Number(o.initial_load_usd) > 0 && (
+                                                        <div style={{ fontSize: 11.5, color: C.primary, fontWeight: 600 }}>
+                                                            Card Load: ${Number(o.initial_load_usd).toFixed(2)}
+                                                        </div>
+                                                    )}
+                                                    {o.issuance_fee_usd != null && (
+                                                        <div style={{ fontSize: 11, color: C.muted }}>
+                                                            Plan: ${Number(o.issuance_fee_usd).toFixed(2)}
+                                                            {o.topup_fee_usd ? ` + $${Number(o.topup_fee_usd).toFixed(2)} fee` : ""}
+                                                        </div>
+                                                    )}
+                                                </td>
                                                 <td style={{ padding: "12px 8px" }}>{statusPill(o.status)}</td>
                                                 <td style={{ padding: "12px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
                                                     {o.status !== "fulfilled" && o.status !== "cancelled" && (
@@ -1247,19 +1714,7 @@ export default function VcartoneOperator() {
                                                             <button
                                                                 type="button"
                                                                 style={primaryBtn}
-                                                                onClick={() => {
-                                                                    setApprovingOrder(o)
-                                                                    setOrdBrand("Visa")
-                                                                    setOrdLabel(o.plan)
-                                                                    setOrdBin6("")
-                                                                    setOrdLast4("")
-                                                                    setOrdHolder(o.user_name || "")
-                                                                    setOrdRevealUrl("")
-                                                                setOrdBtTokenId("")
-                                                                    setOrdBalance("0")
-                                                                    setOrdLimit("5000")
-                                                                    setOrdNote("")
-                                                                }}
+                                                                onClick={() => openIssueOrderModal(o)}
                                                             >
                                                                 Issue Card
                                                             </button>
@@ -1292,7 +1747,7 @@ export default function VcartoneOperator() {
                                         <th style={{ padding: "10px 8px" }}>Customer</th>
                                         <th style={{ padding: "10px 8px" }}>Card</th>
                                         <th style={{ padding: "10px 8px" }}>Payment Proof</th>
-                                        <th style={{ padding: "10px 8px" }}>Amount</th>
+                                        <th style={{ padding: "10px 8px" }}>Load &amp; Expected Paid</th>
                                         <th style={{ padding: "10px 8px" }}>Status</th>
                                         <th style={{ padding: "10px 8px", textAlign: "right" }}>Actions</th>
                                     </tr>
@@ -1300,6 +1755,8 @@ export default function VcartoneOperator() {
                                 <tbody>
                                     {data.topups.map((t) => {
                                         const link = safeHttpsHref(t.tx_link)
+                                        const feeUsd = Number(t.fee_usd ?? 0)
+                                        const totalDue = Number(t.total_due_usd ?? t.requested_amount_usd)
                                         return (
                                             <tr key={t.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
                                                 <td style={{ padding: "12px 8px" }}>
@@ -1319,9 +1776,13 @@ export default function VcartoneOperator() {
                                                     {t.tx_hash && <div style={{ fontFamily: "ui-monospace, monospace", fontSize: 11.5, color: C.text }}>{t.tx_hash}</div>}
                                                 </td>
                                                 <td style={{ padding: "12px 8px", fontVariantNumeric: "tabular-nums" }}>
-                                                    <div style={{ fontWeight: 700 }}>${Number(t.requested_amount_usd).toFixed(2)}</div>
+                                                    <div style={{ fontWeight: 700 }}>Load: ${Number(t.requested_amount_usd).toFixed(2)}</div>
+                                                    <div style={{ fontSize: 11.5, color: C.muted }}>
+                                                        Expected Paid: <strong>${totalDue.toFixed(2)}</strong>
+                                                        {feeUsd > 0 ? ` (incl. $${feeUsd.toFixed(2)} fee)` : ""}
+                                                    </div>
                                                     {t.verified_amount_usd !== null && (
-                                                        <div style={{ fontSize: 12, color: C.successText }}>Credited: ${Number(t.verified_amount_usd).toFixed(2)}</div>
+                                                        <div style={{ fontSize: 12, color: C.successText, fontWeight: 600 }}>Credited: ${Number(t.verified_amount_usd).toFixed(2)}</div>
                                                     )}
                                                 </td>
                                                 <td style={{ padding: "12px 8px" }}>{statusPill(t.status)}</td>
@@ -1368,7 +1829,7 @@ export default function VcartoneOperator() {
                             <input
                                 value={custSearch}
                                 onChange={(e) => setCustSearch(e.target.value)}
-                                placeholder="Search name or email…"
+                                placeholder="Filter name or email…"
                                 style={{ ...inputStyle, maxWidth: 260, padding: "8px 12px", fontSize: 13 }}
                             />
                         </div>
@@ -1420,17 +1881,7 @@ export default function VcartoneOperator() {
                                 <button
                                     type="button"
                                     style={ghostBtn}
-                                    onClick={() => {
-                                        setAddingCardUser(selectedCustomer)
-                                        setMcBin6("")
-                                        setMcLast4("")
-                                        setMcHolder(selectedCustomer.name || "")
-                                        setMcRevealUrl("")
-                                                            setMcBtTokenId("")
-                                        setMcLabel("Virtual Card")
-                                        setMcBalance("0")
-                                        setMcLimit("5000")
-                                    }}
+                                    onClick={() => openManualAddCardModal(selectedCustomer)}
                                 >
                                     + Add Card
                                 </button>
@@ -1471,9 +1922,9 @@ export default function VcartoneOperator() {
                                                     last4={c.last4}
                                                     expMonth={c.exp_month}
                                                     expYear={c.exp_year}
-                                                    holderLabel={selectedCustomer.name}
+                                                    holderLabel={c.cardholder_name || selectedCustomer.name}
                                                     status={c.status.toUpperCase()}
-                                                    tierBadge="CARD"
+                                                    tierBadge={modelLabel(c.card_model).toUpperCase()}
                                                     balanceLabel={`$${Number(c.balance_usd ?? 0).toFixed(2)}`}
                                                     compact
                                                 />
@@ -1489,7 +1940,7 @@ export default function VcartoneOperator() {
                         </div>
                     )}
 
-                    {/* Step 3: Record Transaction (Simple Click Mode default + Optional Bulk Paste) */}
+                    {/* Step 3: Record Transaction */}
                     <div style={card}>
                         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 14, flexWrap: "wrap" }}>
                             <div>
@@ -1518,7 +1969,6 @@ export default function VcartoneOperator() {
 
                         {!showBulkPaste ? (
                             <form onSubmit={requestSingleTxConfirm} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                                {/* Big pill type selector */}
                                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(120px, 1fr))", gap: 8 }}>
                                     {(
                                         [
@@ -1555,7 +2005,7 @@ export default function VcartoneOperator() {
                                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
                                     <div className="vc-ops-span2">
                                         <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 5 }}>Merchant / Description</label>
-                                        <input required value={sDesc} onChange={(e) => setSDesc(e.target.value)} placeholder="e.g., Google Cloud, ChatGPT Plus" style={inputStyle} />
+                                        <input required value={sDesc} onChange={(e) => setSDesc(e.target.value)} placeholder="e.g., Google Cloud, ChatGPT Plus, OpenAI" style={inputStyle} />
                                     </div>
                                     <div>
                                         <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 5 }}>Amount (USD)</label>
@@ -1576,7 +2026,6 @@ export default function VcartoneOperator() {
                                     </div>
                                 </div>
 
-                                {/* Quick preset amount buttons */}
                                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                                     <span style={{ fontSize: 12, color: C.muted, marginRight: 4 }}>Quick amounts:</span>
                                     {PRESET_AMOUNTS.map((p) => (
@@ -1586,7 +2035,6 @@ export default function VcartoneOperator() {
                                     ))}
                                 </div>
 
-                                {/* Live balance preview banner */}
                                 {selectedCard && (
                                     <div style={{ padding: "12px 15px", borderRadius: 12, background: C.primarySoft, border: "1px solid #BFDBFE", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
                                         <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600, color: C.ink, cursor: "pointer" }}>
@@ -1614,13 +2062,13 @@ export default function VcartoneOperator() {
                         ) : (
                             <div>
                                 <p style={{ margin: "0 0 10px", fontSize: 13, color: C.muted }}>
-                                    Paste one line per transaction. Example: <code>2026-12-22 | Google Cloud | -15.99 | completed</code>
+                                    Paste one line per transaction (supports <code>|</code>, tab, or comma with <code>$1,250.00</code> amounts). Example: <code>2026-12-22 | Google Cloud | -$1,250.00 | completed</code>
                                 </p>
                                 <textarea
                                     rows={5}
                                     value={bulkText}
                                     onChange={(e) => setBulkText(e.target.value)}
-                                    placeholder={"2026-12-22 | GOOGLE*CLOUD | -12.50 | completed\n2026-12-22 | ChatGPT Plus | -20.00 | completed\n2026-12-22 | Top-up credit | +100.00 | completed"}
+                                    placeholder={"2026-12-22 | GOOGLE*CLOUD | -12.50 | completed\n2026-12-22 | ChatGPT Plus | -20.00 | completed\n2026-12-22 | Top-up credit | +$1,250.00 | completed"}
                                     style={{ ...inputStyle, fontFamily: "ui-monospace, Menlo, monospace", fontSize: 12.5, resize: "vertical" }}
                                 />
                                 {parsedPreview.length > 0 && (
@@ -1670,9 +2118,9 @@ export default function VcartoneOperator() {
                         )}
                     </div>
 
-                    {/* Recent Transactions with 1-Click Undo / Remove */}
+                    {/* Recent Transactions with Safe Undo */}
                     <div style={card}>
-                        <h2 style={{ margin: "0 0 12px", fontSize: 16.5, fontWeight: 700 }}>Recent Transactions (with Undo)</h2>
+                        <h2 style={{ margin: "0 0 12px", fontSize: 16.5, fontWeight: 700 }}>Recent Transactions</h2>
                         {(data.transactions || []).length === 0 ? (
                             <div style={{ padding: 28, textAlign: "center", color: C.muted, fontSize: 14 }}>No transactions recorded yet.</div>
                         ) : (
@@ -1690,9 +2138,10 @@ export default function VcartoneOperator() {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {(data.transactions || []).slice(0, 60).map((tx) => {
+                                        {(data.transactions || []).slice(0, 80).map((tx) => {
                                             const positive = tx.type === "deposit" || tx.type === "refund"
                                             const negative = tx.type === "card_spend" || tx.type === "fee"
+                                            const isSystemRow = tx.type === "card_order" || Boolean(tx.order_id) || Boolean(tx.topup_id)
                                             return (
                                                 <tr key={tx.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
                                                     <td style={{ padding: "10px 8px" }}>
@@ -1712,13 +2161,17 @@ export default function VcartoneOperator() {
                                                         {positive ? "+" : negative ? "-" : ""}${Number(tx.amount_usd).toFixed(2)}
                                                     </td>
                                                     <td style={{ padding: "10px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => requestUndoTxConfirm(tx)}
-                                                            style={{ ...ghostBtn, padding: "5px 10px", fontSize: 12, color: C.dangerText, borderColor: C.dangerBorder }}
-                                                        >
-                                                            Undo
-                                                        </button>
+                                                        {isSystemRow ? (
+                                                            <span style={{ fontSize: 11.5, color: C.muted, fontWeight: 600 }}>System</span>
+                                                        ) : (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => requestUndoTxConfirm(tx)}
+                                                                style={{ ...ghostBtn, padding: "5px 10px", fontSize: 12, color: C.dangerText, borderColor: C.dangerBorder }}
+                                                            >
+                                                                Undo
+                                                            </button>
+                                                        )}
                                                     </td>
                                                 </tr>
                                             )
@@ -1741,14 +2194,7 @@ export default function VcartoneOperator() {
                                 <button
                                     type="button"
                                     style={primaryBtn}
-                                    onClick={() => {
-                                        setAddingCardUser(data.users[0])
-                                        setMcBrand("Visa")
-                                        setMcLast4("")
-                                        setMcLabel("Virtual Card")
-                                        setMcBalance("0")
-                                        setMcLimit("5000")
-                                    }}
+                                    onClick={() => openManualAddCardModal(data.users[0])}
                                 >
                                     + Manual Add Card
                                 </button>
@@ -1762,60 +2208,75 @@ export default function VcartoneOperator() {
                                     <thead>
                                         <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
                                             <th style={{ padding: "10px 8px" }}>Customer</th>
-                                            <th style={{ padding: "10px 8px" }}>Card</th>
-                                            <th style={{ padding: "10px 8px" }}>Balance</th>
-                                            <th style={{ padding: "10px 8px" }}>Limit</th>
+                                            <th style={{ padding: "10px 8px" }}>Card &amp; Model</th>
+                                            <th style={{ padding: "10px 8px" }}>Billing &amp; Vault</th>
+                                            <th style={{ padding: "10px 8px" }}>Balance / Limit</th>
                                             <th style={{ padding: "10px 8px" }}>Status</th>
                                             <th style={{ padding: "10px 8px", textAlign: "right" }}>Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {(data.cards || []).map((c) => (
-                                            <tr key={c.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
-                                                <td style={{ padding: "11px 8px" }}>
-                                                    <div style={{ fontWeight: 600 }}>{c.user_name || "Customer"}</div>
-                                                    <div style={{ fontSize: 12, color: C.muted }}>{c.user_email}</div>
-                                                </td>
-                                                <td style={{ padding: "11px 8px" }}>
-                                                    <div style={{ fontWeight: 600 }}>{c.label}</div>
-                                                    <div style={{ fontSize: 12, color: C.muted }}>{c.brand} •••• {c.last4} · Exp {String(c.exp_month).padStart(2, "0")}/{String(c.exp_year).slice(-2)}</div>
-                                                </td>
-                                                <td style={{ padding: "11px 8px", fontWeight: 700, color: C.primary, fontVariantNumeric: "tabular-nums" }}>
-                                                    ${Number(c.balance_usd ?? 0).toFixed(2)}
-                                                </td>
-                                                <td style={{ padding: "11px 8px", fontVariantNumeric: "tabular-nums" }}>${Number(c.spending_limit_usd).toLocaleString()}</td>
-                                                <td style={{ padding: "11px 8px" }}>{statusPill(c.status)}</td>
-                                                <td style={{ padding: "11px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
-                                                    <div style={{ display: "inline-flex", gap: 6 }}>
-                                                        <button
-                                                            type="button"
-                                                            style={primaryBtn}
-                                                            onClick={() => {
-                                                                setAdjustingCard(c)
-                                                                setAdjMode("delta")
-                                                                setAdjAmount("")
-                                                                setAdjStatus(c.status === "frozen" || c.status === "expired" ? c.status : "active")
-                                                                setAdjReason("")
-                                                            }}
-                                                        >
-                                                            Adjust Balance
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            style={ghostBtn}
-                                                            onClick={() => {
-                                                                setTxUserId(c.user_id)
-                                                                setTxCardId(c.id)
-                                                                setShowBulkPaste(false)
-                                                                setTab("transactions")
-                                                            }}
-                                                        >
-                                                            Add TX
-                                                        </button>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        ))}
+                                        {(data.cards || []).map((c) => {
+                                            const reloadable = c.is_reloadable === undefined || c.is_reloadable === null ? true : Boolean(c.is_reloadable)
+                                            return (
+                                                <tr key={c.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
+                                                    <td style={{ padding: "11px 8px" }}>
+                                                        <div style={{ fontWeight: 600 }}>{c.user_name || "Customer"}</div>
+                                                        <div style={{ fontSize: 12, color: C.muted }}>{c.user_email}</div>
+                                                    </td>
+                                                    <td style={{ padding: "11px 8px" }}>
+                                                        <div style={{ fontWeight: 600 }}>{c.label}</div>
+                                                        <div style={{ fontSize: 12, color: C.muted }}>
+                                                            {c.brand} •••• {c.last4} · Exp {String(c.exp_month).padStart(2, "0")}/{String(c.exp_year).slice(-2)}
+                                                        </div>
+                                                        <div style={{ fontSize: 11, color: C.primary, fontWeight: 600, marginTop: 2 }}>
+                                                            {modelLabel(c.card_model)} · {reloadable ? `Reloadable (${Number(c.topup_fee_pct ?? 0)}% fee)` : "One-Time"}
+                                                        </div>
+                                                    </td>
+                                                    <td style={{ padding: "11px 8px", fontSize: 12 }}>
+                                                        {c.billing_zip ? (
+                                                            <div style={{ fontWeight: 600, color: C.ink }}>
+                                                                ZIP: <span style={{ fontFamily: "ui-monospace, monospace" }}>{c.billing_zip}</span>
+                                                                {c.billing_state ? ` (${c.billing_state})` : ""}
+                                                            </div>
+                                                        ) : (
+                                                            <div style={{ color: C.muted }}>No billing ZIP</div>
+                                                        )}
+                                                        <div style={{ fontSize: 11, color: c.bt_token_id ? C.successText : c.secure_reveal_url ? C.primary : C.muted, marginTop: 2 }}>
+                                                            {c.bt_token_id ? "✓ BT Vault" : c.secure_reveal_url ? "✓ HTTPS Link" : "No reveal token"}
+                                                        </div>
+                                                    </td>
+                                                    <td style={{ padding: "11px 8px", fontVariantNumeric: "tabular-nums" }}>
+                                                        <div style={{ fontWeight: 700, color: C.primary }}>${Number(c.balance_usd ?? 0).toFixed(2)}</div>
+                                                        <div style={{ fontSize: 11.5, color: C.muted }}>Limit: ${Number(c.spending_limit_usd).toLocaleString()}</div>
+                                                    </td>
+                                                    <td style={{ padding: "11px 8px" }}>{statusPill(c.status)}</td>
+                                                    <td style={{ padding: "11px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
+                                                        <div style={{ display: "inline-flex", gap: 6 }}>
+                                                            <button
+                                                                type="button"
+                                                                style={primaryBtn}
+                                                                onClick={() => openEditCardModal(c, false)}
+                                                            >
+                                                                Balance / Edit
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                style={ghostBtn}
+                                                                onClick={() => {
+                                                                    setTxUserId(c.user_id)
+                                                                    setTxCardId(c.id)
+                                                                    setShowBulkPaste(false)
+                                                                    setTab("transactions")
+                                                                }}
+                                                            >
+                                                                Add TX
+                                                            </button>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            )
+                                        })}
                                     </tbody>
                                 </table>
                             </div>
@@ -1828,52 +2289,76 @@ export default function VcartoneOperator() {
                             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                                 <thead>
                                     <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
-                                        <th style={{ padding: "10px 8px" }}>Name</th>
-                                        <th style={{ padding: "10px 8px" }}>Email</th>
-                                        <th style={{ padding: "10px 8px" }}>Access</th>
-                                        <th style={{ padding: "10px 8px" }}>KYC</th>
+                                        <th style={{ padding: "10px 8px" }}>Name &amp; Email</th>
+                                        <th style={{ padding: "10px 8px" }}>Status</th>
+                                        <th style={{ padding: "10px 8px" }}>KYC Tier</th>
                                         <th style={{ padding: "10px 8px", textAlign: "right" }}>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {data.users.map((u) => (
-                                        <tr key={u.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
-                                            <td style={{ padding: "11px 8px", fontWeight: 600 }}>{u.name}</td>
-                                            <td style={{ padding: "11px 8px", color: C.text }}>{u.email}</td>
-                                            <td style={{ padding: "11px 8px" }}>{statusPill(u.role)}</td>
-                                            <td style={{ padding: "11px 8px" }}>Tier {u.kyc_tier} · {statusPill(u.kyc_status)}</td>
-                                            <td style={{ padding: "11px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
-                                                <div style={{ display: "inline-flex", gap: 6 }}>
-                                                    <button
-                                                        type="button"
-                                                        style={ghostBtn}
-                                                        onClick={() => {
-                                                            setAddingCardUser(u)
-                                                            setMcBrand("Visa")
-                                                            setMcLast4("")
-                                                            setMcLabel("Virtual Card")
-                                                            setMcBalance("0")
-                                                            setMcLimit("5000")
-                                                        }}
-                                                    >
-                                                        + Card
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        style={ghostBtn}
-                                                        onClick={() => {
-                                                            setTxUserId(u.id)
-                                                            setTxCardId("")
-                                                            setShowBulkPaste(false)
-                                                            setTab("transactions")
-                                                        }}
-                                                    >
-                                                        Add TX
-                                                    </button>
-                                                </div>
-                                            </td>
-                                        </tr>
-                                    ))}
+                                    {data.users.map((u) => {
+                                        const isMe = u.id === currentUserId
+                                        return (
+                                            <tr key={u.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
+                                                <td style={{ padding: "11px 8px" }}>
+                                                    <div style={{ fontWeight: 600 }}>{u.name} {u.role === "admin" && <span style={{ fontSize: 11, color: C.primary }}>(Staff)</span>}</div>
+                                                    <div style={{ fontSize: 12, color: C.muted }}>{u.email}</div>
+                                                </td>
+                                                <td style={{ padding: "11px 8px" }}>{statusPill(u.status || "active")}</td>
+                                                <td style={{ padding: "11px 8px" }}>
+                                                    <div style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                                                        <select
+                                                            value={String(u.kyc_tier ?? 0)}
+                                                            disabled={busy}
+                                                            onChange={(e) => void handleUpdateCustomerTier(u, Number(e.target.value))}
+                                                            style={{ ...inputStyle, width: "auto", padding: "5px 8px", fontSize: 12 }}
+                                                        >
+                                                            <option value="0">Tier 0 ($250)</option>
+                                                            <option value="1">Tier 1 ($5k)</option>
+                                                            <option value="2">Tier 2 VIP ($100k)</option>
+                                                        </select>
+                                                        {statusPill(u.kyc_status)}
+                                                    </div>
+                                                </td>
+                                                <td style={{ padding: "11px 8px", textAlign: "right", whiteSpace: "nowrap" }}>
+                                                    <div style={{ display: "inline-flex", gap: 6 }}>
+                                                        <button
+                                                            type="button"
+                                                            style={ghostBtn}
+                                                            onClick={() => openManualAddCardModal(u)}
+                                                        >
+                                                            + Card
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            style={ghostBtn}
+                                                            onClick={() => {
+                                                                setTxUserId(u.id)
+                                                                setTxCardId("")
+                                                                setShowBulkPaste(false)
+                                                                setTab("transactions")
+                                                            }}
+                                                        >
+                                                            Add TX
+                                                        </button>
+                                                        {!isMe && (
+                                                            <button
+                                                                type="button"
+                                                                style={{
+                                                                    ...ghostBtn,
+                                                                    color: u.status === "suspended" ? C.successText : C.dangerText,
+                                                                    borderColor: u.status === "suspended" ? C.successBorder : C.dangerBorder,
+                                                                }}
+                                                                onClick={() => handleToggleUserSuspend(u)}
+                                                            >
+                                                                {u.status === "suspended" ? "Activate" : "Suspend"}
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )
+                                    })}
                                 </tbody>
                             </table>
                         </div>
@@ -1892,15 +2377,22 @@ export default function VcartoneOperator() {
                                 <div key={k.id} style={{ padding: 14, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}`, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 12 }}>
                                     <div>
                                         <div style={{ fontWeight: 700 }}>{k.full_name} <span style={{ color: C.muted, fontWeight: 500 }}>({k.user_email})</span></div>
-                                        <div style={{ fontSize: 12.5, color: C.muted, marginTop: 2 }}>{k.country} · {k.doc_type}</div>
+                                        <div style={{ fontSize: 12.5, color: C.muted, marginTop: 2 }}>{k.country} · {k.doc_type} · Current Tier {k.user_kyc_tier ?? 0}</div>
                                         {k.note && <div style={{ fontSize: 12.5, color: C.text, marginTop: 4 }}>{k.note}</div>}
                                     </div>
-                                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                                         {statusPill(k.status)}
                                         {k.status === "pending" && (
                                             <>
-                                                <button type="button" style={primaryBtn} disabled={busy} onClick={() => handleKycReview(k, "approved")}>Approve Tier 1</button>
-                                                <button type="button" style={{ ...ghostBtn, color: C.dangerText, borderColor: C.dangerBorder }} disabled={busy} onClick={() => handleKycReview(k, "rejected")}>Reject</button>
+                                                <button type="button" style={primaryBtn} disabled={busy} onClick={() => handleKycReview(k, "approved", 1)}>
+                                                    Approve Tier 1
+                                                </button>
+                                                <button type="button" style={{ ...primaryBtn, background: "#0F172A" }} disabled={busy} onClick={() => handleKycReview(k, "approved", 2)}>
+                                                    Approve Tier 2 (VIP)
+                                                </button>
+                                                <button type="button" style={{ ...ghostBtn, color: C.dangerText, borderColor: C.dangerBorder }} disabled={busy} onClick={() => handleKycReview(k, "rejected")}>
+                                                    Reject
+                                                </button>
                                             </>
                                         )}
                                     </div>
@@ -1911,38 +2403,145 @@ export default function VcartoneOperator() {
                 </div>
             )}
 
-            {/* SUPPORT TICKETS */}
+            {/* SUPPORT TICKETS & PUBLIC CONTACT INBOX */}
             {tab === "tickets" && (
-                <div style={card}>
-                    {data.tickets.length === 0 ? (
-                        <div style={{ padding: 32, textAlign: "center", color: C.muted, fontSize: 14 }}>No support tickets yet.</div>
-                    ) : (
-                        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-                            {data.tickets.map((t) => (
-                                <div key={t.id} style={{ padding: 14, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}` }}>
-                                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 6 }}>
-                                        <div>
-                                            <strong>{t.subject}</strong>
-                                            <div style={{ fontSize: 12, color: C.muted }}>{t.user_name} ({t.user_email}) · {t.category}</div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+                    <div style={card}>
+                        <h2 style={{ margin: "0 0 12px", fontSize: 17, fontWeight: 700 }}>Customer Support Tickets ({data.tickets.length})</h2>
+                        {data.tickets.length === 0 ? (
+                            <div style={{ padding: 28, textAlign: "center", color: C.muted, fontSize: 14 }}>No support tickets yet.</div>
+                        ) : (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                                {data.tickets.map((t) => (
+                                    <div key={t.id} style={{ padding: 15, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}` }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 8 }}>
+                                            <div>
+                                                <strong style={{ fontSize: 14.5 }}>{t.subject}</strong>
+                                                <div style={{ fontSize: 12, color: C.muted }}>
+                                                    {t.user_name} ({t.user_email}) · {t.category}
+                                                    {t.order_id ? ` · Order ${t.order_id}` : ""}
+                                                </div>
+                                            </div>
+                                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                                {statusPill(t.status)}
+                                                <select
+                                                    value={t.status}
+                                                    disabled={busy}
+                                                    onChange={(e) => void handleTicketStatus(t.id, e.target.value)}
+                                                    style={{ ...inputStyle, width: "auto", padding: "6px 10px", fontSize: 12.5 }}
+                                                >
+                                                    <option value="open">Open</option>
+                                                    <option value="in_progress">In Progress</option>
+                                                    <option value="resolved">Resolved</option>
+                                                    <option value="closed">Closed</option>
+                                                </select>
+                                            </div>
                                         </div>
-                                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                            {statusPill(t.status)}
-                                            <select
-                                                value={t.status}
-                                                disabled={busy}
-                                                onChange={(e) => void handleTicketStatus(t.id, e.target.value)}
-                                                style={{ ...inputStyle, width: "auto", padding: "6px 10px", fontSize: 12.5 }}
+                                        <div style={{ fontSize: 13.5, color: C.ink, lineHeight: 1.55, padding: "10px 12px", borderRadius: 10, background: C.surface, border: `1px solid ${C.border}` }}>
+                                            {t.message}
+                                        </div>
+
+                                        {t.replies && t.replies.length > 0 && (
+                                            <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10, paddingLeft: 10, borderLeft: `2px solid ${C.border}` }}>
+                                                {t.replies.map((r) => (
+                                                    <div
+                                                        key={r.id}
+                                                        style={{
+                                                            padding: "8px 11px",
+                                                            borderRadius: 9,
+                                                            background: r.sender_role === "admin" ? C.primarySoft : C.surface,
+                                                            border: `1px solid ${r.sender_role === "admin" ? "#BFDBFE" : C.border}`,
+                                                            fontSize: 13,
+                                                        }}
+                                                    >
+                                                        <div style={{ fontSize: 11.5, fontWeight: 700, color: r.sender_role === "admin" ? C.primary : C.text, marginBottom: 3 }}>
+                                                            {r.sender_name} · {new Date(r.created_at).toLocaleString()}
+                                                        </div>
+                                                        <div style={{ color: C.ink, whiteSpace: "pre-wrap" }}>{r.message}</div>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+
+                                        <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+                                            <input
+                                                value={ticketReplyDrafts[t.id] || ""}
+                                                onChange={(e) => setTicketReplyDrafts((prev) => ({ ...prev, [t.id]: e.target.value }))}
+                                                placeholder="Write a reply to the customer (sends email notification)…"
+                                                style={{ ...inputStyle, flex: 1, minWidth: 220 }}
+                                            />
+                                            <button
+                                                type="button"
+                                                disabled={busy || !(ticketReplyDrafts[t.id] || "").trim()}
+                                                onClick={() => void handleTicketReply(t)}
+                                                style={primaryBtn}
                                             >
-                                                <option value="open">Open</option>
-                                                <option value="in_progress">In Progress</option>
-                                                <option value="resolved">Resolved</option>
-                                                <option value="closed">Closed</option>
-                                            </select>
+                                                Send Reply
+                                            </button>
                                         </div>
                                     </div>
-                                    <div style={{ fontSize: 13.5, color: C.text, lineHeight: 1.5 }}>{t.message}</div>
-                                </div>
-                            ))}
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    <div style={card}>
+                        <h2 style={{ margin: "0 0 12px", fontSize: 17, fontWeight: 700 }}>Public Contact Form Inbox ({(data.contactMessages || []).length})</h2>
+                        {(data.contactMessages || []).length === 0 ? (
+                            <div style={{ padding: 24, textAlign: "center", color: C.muted, fontSize: 13.5 }}>No public contact messages yet.</div>
+                        ) : (
+                            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                                {(data.contactMessages || []).map((cm) => (
+                                    <div key={cm.id} style={{ padding: 12, borderRadius: 10, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}` }}>
+                                        <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6, marginBottom: 4 }}>
+                                            <div>
+                                                <strong>{cm.name}</strong> ({cm.email}) · <span style={{ color: C.primary, fontSize: 12, fontWeight: 600 }}>{cm.topic}</span>
+                                            </div>
+                                            <span style={{ fontSize: 11.5, color: C.muted }}>{new Date(cm.created_at).toLocaleString()}</span>
+                                        </div>
+                                        <div style={{ fontSize: 13, color: C.text, whiteSpace: "pre-wrap" }}>{cm.message}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* AUDIT LOG TAB */}
+            {tab === "audit" && (
+                <div style={card}>
+                    <h2 style={{ margin: "0 0 12px", fontSize: 17, fontWeight: 700 }}>Recent Operator &amp; Security Audit Trail</h2>
+                    {(data.auditLogs || []).length === 0 ? (
+                        <div style={{ padding: 28, textAlign: "center", color: C.muted, fontSize: 14 }}>No audit entries recorded yet.</div>
+                    ) : (
+                        <div className="vc-table-wrap">
+                            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+                                <thead>
+                                    <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted }}>
+                                        <th style={{ padding: "8px" }}>Time</th>
+                                        <th style={{ padding: "8px" }}>Actor</th>
+                                        <th style={{ padding: "8px" }}>Action</th>
+                                        <th style={{ padding: "8px" }}>Target</th>
+                                        <th style={{ padding: "8px" }}>Details</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {(data.auditLogs || []).map((log) => (
+                                        <tr key={log.id} style={{ borderBottom: `1px solid ${C.borderSoft}` }}>
+                                            <td style={{ padding: "8px", whiteSpace: "nowrap", color: C.muted }}>{new Date(log.created_at).toLocaleString()}</td>
+                                            <td style={{ padding: "8px", fontWeight: 600 }}>{log.actor_email || "System"}</td>
+                                            <td style={{ padding: "8px" }}>{statusPill(log.action)}</td>
+                                            <td style={{ padding: "8px", fontFamily: "ui-monospace, monospace", fontSize: 11.5 }}>
+                                                {log.target_type}{log.target_id ? `:${log.target_id}` : ""}
+                                            </td>
+                                            <td style={{ padding: "8px", color: C.text, maxWidth: 320, wordBreak: "break-word", fontFamily: "ui-monospace, monospace", fontSize: 11.5 }}>
+                                                {log.details_json || "—"}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
                         </div>
                     )}
                 </div>
@@ -1952,9 +2551,9 @@ export default function VcartoneOperator() {
             {tab === "staff" && (
                 <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
                     <div style={card}>
-                        <h2 style={{ margin: "0 0 6px", fontSize: 17, fontWeight: 700 }}>Add a Team Member</h2>
+                        <h2 style={{ margin: "0 0 6px", fontSize: 17, fontWeight: 700 }}>Operator Access Control</h2>
                         <p style={{ margin: "0 0 14px", fontSize: 13.5, color: C.muted }}>
-                            Ask your employee to sign up on <strong>vcartone.com</strong> first, then enter their email below to let them sign in at <strong>vcartone.com/ops</strong>.
+                            Only accounts listed here can open <strong>/ops</strong>. Keep this restricted to yourself unless you explicitly need another admin.
                         </p>
                         <form onSubmit={(e) => void handleGrantStaff(e)} style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                             <input
@@ -1962,7 +2561,7 @@ export default function VcartoneOperator() {
                                 required
                                 value={staffEmail}
                                 onChange={(e) => setStaffEmail(e.target.value)}
-                                placeholder="employee@email.com"
+                                placeholder="admin@email.com"
                                 style={{ ...inputStyle, flex: 1, minWidth: 240 }}
                             />
                             <button type="submit" disabled={busy} style={primaryBtn}>
@@ -2005,101 +2604,208 @@ export default function VcartoneOperator() {
             )}
 
             {/* MODAL: APPROVE & ISSUE CARD */}
-            {approvingOrder && (
-                <div role="dialog" aria-modal="true" className="vc-modal-backdrop">
-                    <form onSubmit={requestApproveOrderConfirm} className="vc-modal-card" style={{ ...card, width: "min(94vw, 520px)", display: "flex", flexDirection: "column", gap: 13 }}>
-                        <h3 style={{ margin: 0, fontSize: 18 }}>Issue Card for {approvingOrder.user_name || "Customer"}</h3>
-                        <div style={{ fontSize: 12.5, color: C.muted }}>{approvingOrder.user_email} · {approvingOrder.plan} (${Number(approvingOrder.amount_usd).toFixed(2)})</div>
+            {approvingOrder && (() => {
+                const shippingFull = [
+                    approvingOrder.shipping_name,
+                    approvingOrder.shipping_address,
+                    approvingOrder.shipping_city,
+                    approvingOrder.shipping_postal_code,
+                    approvingOrder.shipping_country,
+                    approvingOrder.shipping_phone,
+                ]
+                    .filter(Boolean)
+                    .join(", ")
 
-                        {/* Big Brand Click Buttons */}
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                            {(["Visa", "Mastercard"] as const).map((b) => (
-                                <button
-                                    key={b}
-                                    type="button"
-                                    onClick={() => setOrdBrand(b)}
-                                    style={{
-                                        padding: "11px",
-                                        borderRadius: 10,
-                                        border: ordBrand === b ? `2px solid ${C.primary}` : `1px solid ${C.border}`,
-                                        background: ordBrand === b ? C.primarySoft : C.surfaceMuted,
-                                        color: ordBrand === b ? C.primary : C.text,
-                                        fontWeight: 700,
-                                        fontSize: 14,
-                                        cursor: "pointer",
-                                        fontFamily: C.font,
-                                    }}
-                                >
-                                    {b}
-                                </button>
-                            ))}
-                        </div>
-
-                        <div className="vc-form-2col">
-                            <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits of card number (NOT CVV)</label>
-                                <input required maxLength={4} pattern="\d{4}" value={ordLast4} onChange={(e) => setOrdLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="e.g. 9674" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
+                return (
+                    <div role="dialog" aria-modal="true" className="vc-modal-backdrop">
+                        <form onSubmit={requestApproveOrderConfirm} className="vc-modal-card" style={{ ...card, width: "min(95vw, 580px)", maxHeight: "90vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
+                            <h3 style={{ margin: 0, fontSize: 18 }}>Issue Card for {approvingOrder.user_name || "Customer"}</h3>
+                            <div style={{ fontSize: 12.5, color: C.muted }}>
+                                {approvingOrder.user_email} · <strong>{approvingOrder.plan}</strong> · Paid: <strong>${Number(approvingOrder.amount_usd).toFixed(2)}</strong>
+                                {approvingOrder.initial_load_usd != null && Number(approvingOrder.initial_load_usd) > 0 && (
+                                    <span> (includes <strong>${Number(approvingOrder.initial_load_usd).toFixed(2)}</strong> initial card load)</span>
+                                )}
                             </div>
-                            <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Expiry (MM / YY)</label>
-                                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                                    <select value={ordExpMonth} onChange={(e) => setOrdExpMonth(e.target.value)} style={inputStyle}>
-                                        {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((m) => (
-                                            <option key={m} value={m}>{m.padStart(2, "0")}</option>
-                                        ))}
-                                    </select>
-                                    <select value={ordExpYear} onChange={(e) => setOrdExpYear(e.target.value)} style={inputStyle}>
-                                        {Array.from({ length: 12 }, (_, i) => String(2026 + i)).map((y) => (
-                                            <option key={y} value={y}>{y.slice(-2)}</option>
+
+                            {shippingFull && (
+                                <div style={{ padding: "10px 12px", borderRadius: 10, background: C.warnBg, border: `1px solid ${C.warnBorder}`, fontSize: 12.5, color: C.ink, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                                    <div>
+                                        <strong>Physical Shipping Address:</strong> {shippingFull}
+                                    </div>
+                                    <button type="button" style={{ ...ghostBtn, padding: "5px 9px", fontSize: 11.5 }} onClick={() => copyText(shippingFull, "shipping address")}>
+                                        Copy
+                                    </button>
+                                </div>
+                            )}
+
+                            {/* Step 1: Basis Theory Vault Tokenizer (auto-fills Brand, BIN6, Last4, Exp Month & Year) */}
+                            <BasisTheoryCardTokenizer
+                                tokenId={ordBtTokenId}
+                                onTokenized={(meta) => {
+                                    setOrdBtTokenId(meta.btTokenId)
+                                    setOrdBrand(meta.brand)
+                                    if (meta.binFirst6) setOrdBin6(meta.binFirst6)
+                                    if (meta.last4) setOrdLast4(meta.last4)
+                                    if (meta.expMonth) setOrdExpMonth(String(meta.expMonth))
+                                    if (meta.expYear) setOrdExpYear(String(meta.expYear))
+                                }}
+                                onClear={() => setOrdBtTokenId("")}
+                            />
+
+                            {/* Brand + Model */}
+                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+                                {(["Visa", "Mastercard"] as const).map((b) => (
+                                    <button
+                                        key={b}
+                                        type="button"
+                                        onClick={() => setOrdBrand(b)}
+                                        style={{
+                                            padding: "10px",
+                                            borderRadius: 10,
+                                            border: ordBrand === b ? `2px solid ${C.primary}` : `1px solid ${C.border}`,
+                                            background: ordBrand === b ? C.primarySoft : C.surfaceMuted,
+                                            color: ordBrand === b ? C.primary : C.text,
+                                            fontWeight: 700,
+                                            fontSize: 13.5,
+                                            cursor: "pointer",
+                                            fontFamily: C.font,
+                                        }}
+                                    >
+                                        {b}
+                                    </button>
+                                ))}
+                            </div>
+
+                            <div className="vc-form-2col">
+                                <div>
+                                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Model</label>
+                                    <select
+                                        value={ordModel}
+                                        onChange={(e) => {
+                                            const next = e.target.value as VCardModel
+                                            setOrdModel(next)
+                                            if (next === "gift_onetime") setOrdReloadable(false)
+                                        }}
+                                        style={inputStyle}
+                                    >
+                                        {CARD_MODEL_OPTIONS.map((m) => (
+                                            <option key={m.value} value={m.value}>{m.label}</option>
                                         ))}
                                     </select>
                                 </div>
+                                <div>
+                                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Top-Up Fee (%)</label>
+                                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                        <input
+                                            type="number"
+                                            step="0.1"
+                                            min="0"
+                                            max="50"
+                                            disabled={!ordReloadable}
+                                            value={ordTopupFeePct}
+                                            onChange={(e) => setOrdTopupFeePct(e.target.value)}
+                                            style={{ ...inputStyle, width: 95 }}
+                                        />
+                                        <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
+                                            <input type="checkbox" checked={ordReloadable} onChange={(e) => setOrdReloadable(e.target.checked)} />
+                                            Reloadable
+                                        </label>
+                                    </div>
+                                </div>
                             </div>
+
+                            <div className="vc-form-2col">
+                                <div>
+                                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits (NOT CVV)</label>
+                                    <input required maxLength={4} pattern="\d{4}" value={ordLast4} onChange={(e) => setOrdLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="e.g. 9674" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Expiry (MM / YYYY)</label>
+                                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+                                        <select value={ordExpMonth} onChange={(e) => setOrdExpMonth(e.target.value)} style={inputStyle}>
+                                            {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((m) => (
+                                                <option key={m} value={m}>{m.padStart(2, "0")}</option>
+                                            ))}
+                                        </select>
+                                        <select value={ordExpYear} onChange={(e) => setOrdExpYear(e.target.value)} style={inputStyle}>
+                                            {EXPIRY_YEARS.map((y) => (
+                                                <option key={y} value={y}>{y}</option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Starting Balance ($)</label>
+                                    <input required type="number" step="0.01" min={0} value={ordBalance} onChange={(e) => setOrdBalance(e.target.value)} style={{ ...inputStyle, fontWeight: 700 }} />
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Monthly Limit ($)</label>
+                                    <input required type="number" min={10} value={ordLimit} onChange={(e) => setOrdLimit(e.target.value)} style={inputStyle} />
+                                </div>
+                            </div>
+
+                            <div className="vc-form-2col">
+                                <div>
+                                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Label</label>
+                                    <input required value={ordLabel} onChange={(e) => setOrdLabel(e.target.value)} style={inputStyle} />
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Cardholder Name (on card)</label>
+                                    <input value={ordHolder} onChange={(e) => setOrdHolder(e.target.value)} placeholder="Name on card" style={inputStyle} />
+                                </div>
+                            </div>
+
+                            {/* Dedicated US / International Card Billing Address & ZIP Section */}
+                            <div style={{ padding: 12, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.border}`, display: "flex", flexDirection: "column", gap: 10 }}>
+                                <div style={{ fontSize: 12.5, fontWeight: 700, color: C.ink }}>
+                                    Card Billing Address &amp; Postal / ZIP Code (shown to customer for checkout)
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>Street Billing Address</label>
+                                    <input value={ordBillingAddress} onChange={(e) => setOrdBillingAddress(e.target.value)} placeholder="e.g. 2952 Wilkinson Ct" style={inputStyle} />
+                                </div>
+                                <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr 1fr 0.7fr", gap: 8 }}>
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>City</label>
+                                        <input value={ordBillingCity} onChange={(e) => setOrdBillingCity(e.target.value)} placeholder="Fort Myers" style={inputStyle} />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>State</label>
+                                        <input value={ordBillingState} onChange={(e) => setOrdBillingState(e.target.value)} placeholder="FL" style={inputStyle} />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 3, color: C.primary }}>ZIP / Postal Code</label>
+                                        <input value={ordBillingZip} onChange={(e) => setOrdBillingZip(e.target.value)} placeholder="33901" style={{ ...inputStyle, fontWeight: 700 }} />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>Country</label>
+                                        <input value={ordBillingCountry} onChange={(e) => setOrdBillingCountry(e.target.value)} placeholder="US" style={inputStyle} />
+                                    </div>
+                                </div>
+                                <div className="vc-form-2col">
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>BIN / First 6 digits (optional)</label>
+                                        <input maxLength={6} value={ordBin6} onChange={(e) => setOrdBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 456599" style={inputStyle} />
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>Card Usage Note (optional)</label>
+                                        <input value={ordIssuerNotes} onChange={(e) => setOrdIssuerNotes(e.target.value)} placeholder="e.g. US Visa — use exact billing ZIP" style={inputStyle} />
+                                    </div>
+                                </div>
+                            </div>
+
                             <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Starting Balance ($)</label>
-                                <input required type="number" step="0.01" min={0} value={ordBalance} onChange={(e) => setOrdBalance(e.target.value)} style={inputStyle} />
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Backup Secure Reveal Link (optional, https://...)</label>
+                                <input type="url" value={ordRevealUrl} onChange={(e) => setOrdRevealUrl(e.target.value)} placeholder="https://send.bitwarden.com/..." style={inputStyle} />
                             </div>
-                            <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Monthly Limit ($)</label>
-                                <input required type="number" min={10} value={ordLimit} onChange={(e) => setOrdLimit(e.target.value)} style={inputStyle} />
+                            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
+                                <button type="button" style={ghostBtn} onClick={() => setApprovingOrder(null)}>Cancel</button>
+                                <button type="submit" disabled={busy} style={primaryBtn}>Review &amp; Issue Card</button>
                             </div>
-                        </div>
-                        <div>
-                            <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Label</label>
-                            <input required value={ordLabel} onChange={(e) => setOrdLabel(e.target.value)} style={inputStyle} />
-                        </div>
-                        <div className="vc-form-2col">
-                            <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>BIN / First 6 digits (optional)</label>
-                                <input maxLength={6} value={ordBin6} onChange={(e) => setOrdBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 456599" style={inputStyle} />
-                            </div>
-                            <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Cardholder Name (optional)</label>
-                                <input value={ordHolder} onChange={(e) => setOrdHolder(e.target.value)} placeholder="Name on card" style={inputStyle} />
-                            </div>
-                        </div>
-                        <BasisTheoryCardTokenizer
-                            tokenId={ordBtTokenId}
-                            onTokenized={(meta) => {
-                                setOrdBtTokenId(meta.btTokenId)
-                                setOrdBrand(meta.brand)
-                                if (meta.binFirst6) setOrdBin6(meta.binFirst6)
-                                if (meta.last4) setOrdLast4(meta.last4)
-                            }}
-                            onClear={() => setOrdBtTokenId("")}
-                        />
-                        <div>
-                            <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Secure Reveal Link (optional, https://...)</label>
-                            <input type="url" value={ordRevealUrl} onChange={(e) => setOrdRevealUrl(e.target.value)} placeholder="https://send.bitwarden.com/..." style={inputStyle} />
-                            <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>Paste a Bitwarden Send / OneTimeSecret / PCI vault HTTPS link so the customer can open full card number &amp; CVV safely without storing them in D1.</div>
-                        </div>
-                        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
-                            <button type="button" style={ghostBtn} onClick={() => setApprovingOrder(null)}>Cancel</button>
-                            <button type="submit" disabled={busy} style={primaryBtn}>Review &amp; Issue Card</button>
-                        </div>
-                    </form>
-                </div>
-            )}
+                        </form>
+                    </div>
+                )
+            })()}
 
             {/* MODAL: APPROVE & CREDIT TOP-UP */}
             {approvingTopup && (() => {
@@ -2107,6 +2813,8 @@ export default function VcartoneOperator() {
                 const matchingCard = data.cards.find((c) => c.id === approvingTopup.card_id)
                 const curBal = Number(matchingCard?.balance_usd ?? 0)
                 const newBal = Number((curBal + amt).toFixed(2))
+                const expectedDue = Number(approvingTopup.total_due_usd ?? approvingTopup.requested_amount_usd)
+                const feeUsd = Number(approvingTopup.fee_usd ?? 0)
                 const differs = Number.isFinite(amt) && Math.abs(amt - Number(approvingTopup.requested_amount_usd)) > 0.009
                 const large = Number.isFinite(amt) && amt >= 500
                 return (
@@ -2114,10 +2822,14 @@ export default function VcartoneOperator() {
                         <form onSubmit={requestApproveTopupConfirm} className="vc-modal-card" style={{ ...card, width: "min(94vw, 520px)", display: "flex", flexDirection: "column", gap: 13 }}>
                             <h3 style={{ margin: 0, fontSize: 18 }}>Approve &amp; Credit Balance</h3>
                             <div style={{ fontSize: 12.5, color: C.muted }}>
-                                {approvingTopup.card_brand} •••• {approvingTopup.card_last4} · Requested: <strong>${Number(approvingTopup.requested_amount_usd).toFixed(2)}</strong>
+                                {approvingTopup.card_brand} •••• {approvingTopup.card_last4} · Network: <strong>{approvingTopup.network}</strong>
+                            </div>
+                            <div style={{ padding: "10px 12px", borderRadius: 10, background: C.surfaceMuted, border: `1px solid ${C.border}`, fontSize: 12.5, display: "flex", flexDirection: "column", gap: 4 }}>
+                                <div>Expected On-Chain Payment: <strong>${expectedDue.toFixed(2)} USD</strong> {feeUsd > 0 ? `(includes $${feeUsd.toFixed(2)} plan top-up fee)` : "(0% fee)"}</div>
+                                <div>Card Load to Credit: <strong style={{ color: C.primary }}>${Number(approvingTopup.requested_amount_usd).toFixed(2)} USD</strong></div>
                             </div>
                             <div>
-                                <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 5 }}>Verified Amount to Add ($ USD)</label>
+                                <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 5 }}>Verified Card Credit Amount ($ USD)</label>
                                 <input required type="number" step="0.01" min="0.01" value={topVerifiedUsd} onChange={(e) => setTopVerifiedUsd(e.target.value)} style={{ ...inputStyle, fontSize: 20, fontWeight: 700 }} />
                             </div>
                             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -2133,8 +2845,8 @@ export default function VcartoneOperator() {
                             {(differs || large) && (
                                 <div style={{ padding: "10px 12px", borderRadius: 10, background: C.warnBg, border: `1px solid ${C.warnBorder}`, color: C.warnText, fontSize: 12.5, fontWeight: 600 }}>
                                     {differs
-                                        ? `Warning: This differs from the customer's requested $${Number(approvingTopup.requested_amount_usd).toFixed(2)}.`
-                                        : `Warning: Large credit ($${amt.toFixed(2)}). Double-check the payment link first.`}
+                                        ? `Note: Credit ($${amt.toFixed(2)}) differs from requested card load ($${Number(approvingTopup.requested_amount_usd).toFixed(2)}).`
+                                        : `Warning: Large credit ($${amt.toFixed(2)}). Double-check the on-chain TX first.`}
                                 </div>
                             )}
                             <div>
@@ -2153,11 +2865,71 @@ export default function VcartoneOperator() {
             {/* MODAL: MANUAL ADD CARD */}
             {addingCardUser && (
                 <div role="dialog" aria-modal="true" className="vc-modal-backdrop">
-                    <form onSubmit={requestManualCreateCardConfirm} className="vc-modal-card" style={{ ...card, width: "min(94vw, 520px)", display: "flex", flexDirection: "column", gap: 13 }}>
+                    <form onSubmit={requestManualCreateCardConfirm} className="vc-modal-card" style={{ ...card, width: "min(95vw, 580px)", maxHeight: "90vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
                         <h3 style={{ margin: 0, fontSize: 18 }}>Manual Add Card</h3>
-                        <div style={{ fontSize: 12.5, color: C.muted }}>
-                            Attaching to: <strong>{addingCardUser.name}</strong> ({addingCardUser.email})
+
+                        <div className="vc-form-2col">
+                            <div>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Customer</label>
+                                <select
+                                    value={addingCardUser.id}
+                                    onChange={(e) => {
+                                        const found = data.users.find((u) => u.id === e.target.value)
+                                        if (found) {
+                                            setAddingCardUser(found)
+                                            if (!mcHolder || mcHolder === addingCardUser.name) {
+                                                setMcHolder(found.name || "")
+                                            }
+                                        }
+                                    }}
+                                    style={inputStyle}
+                                >
+                                    {data.users.map((u) => (
+                                        <option key={u.id} value={u.id}>
+                                            {u.name} ({u.email})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Plan Preset (all 8 plans)</label>
+                                <select
+                                    value={mcPlanId}
+                                    onChange={(e) => {
+                                        const pid = e.target.value
+                                        setMcPlanId(pid)
+                                        const preset = OPS_PLAN_CATALOG.find((p) => p.id === pid)
+                                        if (preset) {
+                                            setMcLabel(preset.name)
+                                            setMcModel(preset.cardModel)
+                                            setMcReloadable(true)
+                                            setMcTopupFeePct(String(preset.topUpFeePct))
+                                            setMcLimit(String(preset.defaultLimitUsd))
+                                        }
+                                    }}
+                                    style={inputStyle}
+                                >
+                                    <option value="">Custom / Manual Settings</option>
+                                    {OPS_PLAN_CATALOG.map((p) => (
+                                        <option key={p.id} value={p.id}>{p.name} ({p.topUpFeePct}% top-up)</option>
+                                    ))}
+                                </select>
+                            </div>
                         </div>
+
+                        <BasisTheoryCardTokenizer
+                            tokenId={mcBtTokenId}
+                            onTokenized={(meta) => {
+                                setMcBtTokenId(meta.btTokenId)
+                                setMcBrand(meta.brand)
+                                if (meta.binFirst6) setMcBin6(meta.binFirst6)
+                                if (meta.last4) setMcLast4(meta.last4)
+                                if (meta.expMonth) setMcExpMonth(String(meta.expMonth))
+                                if (meta.expYear) setMcExpYear(String(meta.expYear))
+                            }}
+                            onClear={() => setMcBtTokenId("")}
+                        />
+
                         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                             {(["Visa", "Mastercard"] as const).map((b) => (
                                 <button
@@ -2179,13 +2951,52 @@ export default function VcartoneOperator() {
                                 </button>
                             ))}
                         </div>
+
                         <div className="vc-form-2col">
                             <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits of card number (NOT CVV)</label>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Model</label>
+                                <select
+                                    value={mcModel}
+                                    onChange={(e) => {
+                                        const next = e.target.value as VCardModel
+                                        setMcModel(next)
+                                        if (next === "gift_onetime") setMcReloadable(false)
+                                    }}
+                                    style={inputStyle}
+                                >
+                                    {CARD_MODEL_OPTIONS.map((m) => (
+                                        <option key={m.value} value={m.value}>{m.label}</option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Top-Up Fee (%)</label>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                    <input
+                                        type="number"
+                                        step="0.1"
+                                        min="0"
+                                        max="50"
+                                        disabled={!mcReloadable}
+                                        value={mcTopupFeePct}
+                                        onChange={(e) => setMcTopupFeePct(e.target.value)}
+                                        style={{ ...inputStyle, width: 95 }}
+                                    />
+                                    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" }}>
+                                        <input type="checkbox" checked={mcReloadable} onChange={(e) => setMcReloadable(e.target.checked)} />
+                                        Reloadable
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="vc-form-2col">
+                            <div>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits (NOT CVV)</label>
                                 <input required maxLength={4} pattern="\d{4}" value={mcLast4} onChange={(e) => setMcLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="e.g. 9674" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
                             </div>
                             <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Expiry (MM / YY)</label>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Expiry (MM / YYYY)</label>
                                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
                                     <select value={mcExpMonth} onChange={(e) => setMcExpMonth(e.target.value)} style={inputStyle}>
                                         {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((m) => (
@@ -2193,49 +3004,75 @@ export default function VcartoneOperator() {
                                         ))}
                                     </select>
                                     <select value={mcExpYear} onChange={(e) => setMcExpYear(e.target.value)} style={inputStyle}>
-                                        {Array.from({ length: 12 }, (_, i) => String(2026 + i)).map((y) => (
-                                            <option key={y} value={y}>{y.slice(-2)}</option>
+                                        {EXPIRY_YEARS.map((y) => (
+                                            <option key={y} value={y}>{y}</option>
                                         ))}
                                     </select>
                                 </div>
                             </div>
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Starting Balance ($)</label>
-                                <input required type="number" step="0.01" value={mcBalance} onChange={(e) => setMcBalance(e.target.value)} style={inputStyle} />
+                                <input required type="number" step="0.01" min={0} value={mcBalance} onChange={(e) => setMcBalance(e.target.value)} style={{ ...inputStyle, fontWeight: 700 }} />
                             </div>
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Spending Limit ($)</label>
                                 <input required type="number" min={10} value={mcLimit} onChange={(e) => setMcLimit(e.target.value)} style={inputStyle} />
                             </div>
                         </div>
-                        <div>
-                            <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Label</label>
-                            <input required value={mcLabel} onChange={(e) => setMcLabel(e.target.value)} style={inputStyle} />
-                        </div>
+
                         <div className="vc-form-2col">
                             <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>BIN / First 6 digits (optional)</label>
-                                <input maxLength={6} value={mcBin6} onChange={(e) => setMcBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 456599" style={inputStyle} />
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Label</label>
+                                <input required value={mcLabel} onChange={(e) => setMcLabel(e.target.value)} style={inputStyle} />
                             </div>
                             <div>
-                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Cardholder Name (optional)</label>
+                                <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Cardholder Name (on card)</label>
                                 <input value={mcHolder} onChange={(e) => setMcHolder(e.target.value)} placeholder="Name on card" style={inputStyle} />
                             </div>
                         </div>
-                        <BasisTheoryCardTokenizer
-                            tokenId={mcBtTokenId}
-                            onTokenized={(meta) => {
-                                setMcBtTokenId(meta.btTokenId)
-                                setMcBrand(meta.brand)
-                                if (meta.binFirst6) setMcBin6(meta.binFirst6)
-                                if (meta.last4) setMcLast4(meta.last4)
-                            }}
-                            onClear={() => setMcBtTokenId("")}
-                        />
+
+                        {/* Billing Address & ZIP */}
+                        <div style={{ padding: 12, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.border}`, display: "flex", flexDirection: "column", gap: 10 }}>
+                            <div style={{ fontSize: 12.5, fontWeight: 700, color: C.ink }}>
+                                Card Billing Address &amp; Postal / ZIP Code
+                            </div>
+                            <div>
+                                <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>Street Billing Address</label>
+                                <input value={mcBillingAddress} onChange={(e) => setMcBillingAddress(e.target.value)} placeholder="e.g. 2952 Wilkinson Ct" style={inputStyle} />
+                            </div>
+                            <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr 1fr 0.7fr", gap: 8 }}>
+                                <div>
+                                    <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>City</label>
+                                    <input value={mcBillingCity} onChange={(e) => setMcBillingCity(e.target.value)} placeholder="Fort Myers" style={inputStyle} />
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>State</label>
+                                    <input value={mcBillingState} onChange={(e) => setMcBillingState(e.target.value)} placeholder="FL" style={inputStyle} />
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 3, color: C.primary }}>ZIP / Postal Code</label>
+                                    <input value={mcBillingZip} onChange={(e) => setMcBillingZip(e.target.value)} placeholder="33901" style={{ ...inputStyle, fontWeight: 700 }} />
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>Country</label>
+                                    <input value={mcBillingCountry} onChange={(e) => setMcBillingCountry(e.target.value)} placeholder="US" style={inputStyle} />
+                                </div>
+                            </div>
+                            <div className="vc-form-2col">
+                                <div>
+                                    <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>BIN / First 6 digits (optional)</label>
+                                    <input maxLength={6} value={mcBin6} onChange={(e) => setMcBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 456599" style={inputStyle} />
+                                </div>
+                                <div>
+                                    <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3, color: C.text }}>Card Usage Note (optional)</label>
+                                    <input value={mcIssuerNotes} onChange={(e) => setMcIssuerNotes(e.target.value)} placeholder="e.g. US Visa — use exact billing ZIP" style={inputStyle} />
+                                </div>
+                            </div>
+                        </div>
+
                         <div>
-                            <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Secure Reveal Link (optional, https://...)</label>
+                            <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Backup Secure Reveal Link (optional, https://...)</label>
                             <input type="url" value={mcRevealUrl} onChange={(e) => setMcRevealUrl(e.target.value)} placeholder="https://send.bitwarden.com/..." style={inputStyle} />
-                            <div style={{ fontSize: 11, color: C.muted, marginTop: 3 }}>Paste a Bitwarden Send / OneTimeSecret / PCI vault HTTPS link so the customer can open full card number &amp; CVV safely without storing them in D1.</div>
                         </div>
                         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
                             <button type="button" style={ghostBtn} onClick={() => setAddingCardUser(null)}>Cancel</button>
@@ -2245,19 +3082,31 @@ export default function VcartoneOperator() {
                 </div>
             )}
 
-            {/* MODAL: ADJUST CARD BALANCE & STATUS */}
+            {/* MODAL: ADJUST CARD BALANCE, STATUS & BILLING DETAILS */}
             {adjustingCard && (() => {
                 const cur = Number(adjustingCard.balance_usd ?? 0)
-                const raw = adjAmount === "" ? null : Number(adjAmount)
+                const raw = adjAmount.trim() === "" ? null : Number(adjAmount)
                 const next = raw === null ? cur : adjMode === "delta" ? Number((cur + raw).toFixed(2)) : Number(raw.toFixed(2))
                 const delta = Number((next - cur).toFixed(2))
                 return (
                     <div role="dialog" aria-modal="true" className="vc-modal-backdrop">
-                        <form onSubmit={requestAdjustBalanceConfirm} className="vc-modal-card" style={{ ...card, width: "min(94vw, 520px)", display: "flex", flexDirection: "column", gap: 13 }}>
-                            <h3 style={{ margin: 0, fontSize: 18 }}>Adjust Balance &amp; Status</h3>
-                            <div style={{ fontSize: 12.5, color: C.muted }}>
-                                {adjustingCard.label} · {adjustingCard.brand} •••• {adjustingCard.last4}
+                        <form onSubmit={requestAdjustBalanceConfirm} className="vc-modal-card" style={{ ...card, width: "min(95vw, 580px)", maxHeight: "90vh", overflowY: "auto", display: "flex", flexDirection: "column", gap: 12 }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                                <div>
+                                    <h3 style={{ margin: 0, fontSize: 18 }}>Balance, Status &amp; Billing Details</h3>
+                                    <div style={{ fontSize: 12.5, color: C.muted }}>
+                                        {adjustingCard.label} · {adjustingCard.brand} •••• {adjustingCard.last4} ({adjustingCard.user_email})
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    style={ghostBtn}
+                                    onClick={() => setAdjShowDetails((v) => !v)}
+                                >
+                                    {adjShowDetails ? "Hide Card Info" : "Edit Billing / Vault"}
+                                </button>
                             </div>
+
                             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                                 <button
                                     type="button"
@@ -2279,9 +3128,9 @@ export default function VcartoneOperator() {
                             </div>
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>
-                                    {adjMode === "delta" ? "Amount to Add or Deduct (use − to subtract)" : "Exact New Balance ($ USD)"}
+                                    {adjMode === "delta" ? "Amount to Add or Deduct (leave blank to keep current balance)" : "Exact New Balance ($ USD)"}
                                 </label>
-                                <input type="number" step="0.01" value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} placeholder="e.g., 50 or -15.50" style={{ ...inputStyle, fontSize: 20, fontWeight: 700 }} />
+                                <input type="number" step="0.01" value={adjAmount} onChange={(e) => setAdjAmount(e.target.value)} placeholder="e.g., 50 or -15.50" style={{ ...inputStyle, fontSize: 18, fontWeight: 700 }} />
                             </div>
                             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
                                 {PRESET_AMOUNTS.map((p) => (
@@ -2298,14 +3147,10 @@ export default function VcartoneOperator() {
                                     </button>
                                 ))}
                             </div>
-                            <div style={{ padding: "11px 14px", borderRadius: 10, background: C.primarySoft, border: "1px solid #BFDBFE", fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>
+                            <div style={{ padding: "11px 14px", borderRadius: 10, background: next < 0 ? C.dangerBg : C.primarySoft, border: `1px solid ${next < 0 ? C.dangerBorder : "#BFDBFE"}`, fontSize: 14, fontWeight: 700, fontVariantNumeric: "tabular-nums", color: next < 0 ? C.dangerText : C.ink }}>
                                 Current: ${cur.toFixed(2)} {delta >= 0 ? "+" : "−"} ${Math.abs(delta).toFixed(2)} → New Balance: ${next.toFixed(2)}
                             </div>
-                            {Math.abs(delta) >= 500 && (
-                                <div style={{ padding: "10px 12px", borderRadius: 10, background: C.warnBg, border: `1px solid ${C.warnBorder}`, color: C.warnText, fontSize: 12.5, fontWeight: 600 }}>
-                                    Warning: Large balance change ({delta >= 0 ? "+" : ""}${delta.toFixed(2)}). Please double-check.
-                                </div>
-                            )}
+
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Status</label>
                                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 8 }}>
@@ -2332,13 +3177,111 @@ export default function VcartoneOperator() {
                                     ))}
                                 </div>
                             </div>
+
+                            {adjShowDetails && (
+                                <div style={{ padding: 12, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.border}`, display: "flex", flexDirection: "column", gap: 10 }}>
+                                    <div style={{ fontSize: 12.5, fontWeight: 700, color: C.ink }}>Card Metadata, Billing Address &amp; Vault</div>
+                                    <div className="vc-form-2col">
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Card Label</label>
+                                            <input value={adjLabel} onChange={(e) => setAdjLabel(e.target.value)} style={inputStyle} />
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Spending Limit ($)</label>
+                                            <input type="number" min={10} value={adjLimit} onChange={(e) => setAdjLimit(e.target.value)} style={inputStyle} />
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Card Model</label>
+                                            <select
+                                                value={adjModel}
+                                                onChange={(e) => {
+                                                    const nextM = e.target.value as VCardModel
+                                                    setAdjModel(nextM)
+                                                    if (nextM === "gift_onetime") setAdjReloadable(false)
+                                                }}
+                                                style={inputStyle}
+                                            >
+                                                {CARD_MODEL_OPTIONS.map((m) => (
+                                                    <option key={m.value} value={m.value}>{m.label}</option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Top-Up Fee (%)</label>
+                                            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                                <input
+                                                    type="number"
+                                                    step="0.1"
+                                                    min="0"
+                                                    max="50"
+                                                    disabled={!adjReloadable}
+                                                    value={adjTopupFeePct}
+                                                    onChange={(e) => setAdjTopupFeePct(e.target.value)}
+                                                    style={{ ...inputStyle, width: 90 }}
+                                                />
+                                                <label style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+                                                    <input type="checkbox" checked={adjReloadable} onChange={(e) => setAdjReloadable(e.target.checked)} />
+                                                    Reloadable
+                                                </label>
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Cardholder Name</label>
+                                            <input value={adjHolder} onChange={(e) => setAdjHolder(e.target.value)} style={inputStyle} />
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>BIN / First 6 digits</label>
+                                            <input maxLength={6} value={adjBin6} onChange={(e) => setAdjBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} style={inputStyle} />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Street Billing Address</label>
+                                        <input value={adjBillingAddress} onChange={(e) => setAdjBillingAddress(e.target.value)} placeholder="2952 Wilkinson Ct" style={inputStyle} />
+                                    </div>
+                                    <div style={{ display: "grid", gridTemplateColumns: "1.2fr 0.8fr 1fr 0.7fr", gap: 8 }}>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>City</label>
+                                            <input value={adjBillingCity} onChange={(e) => setAdjBillingCity(e.target.value)} placeholder="Fort Myers" style={inputStyle} />
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>State</label>
+                                            <input value={adjBillingState} onChange={(e) => setAdjBillingState(e.target.value)} placeholder="FL" style={inputStyle} />
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 700, display: "block", marginBottom: 3, color: C.primary }}>ZIP / Postal</label>
+                                            <input value={adjBillingZip} onChange={(e) => setAdjBillingZip(e.target.value)} placeholder="33901" style={{ ...inputStyle, fontWeight: 700 }} />
+                                        </div>
+                                        <div>
+                                            <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Country</label>
+                                            <input value={adjBillingCountry} onChange={(e) => setAdjBillingCountry(e.target.value)} placeholder="US" style={inputStyle} />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Card Usage Note</label>
+                                        <input value={adjIssuerNotes} onChange={(e) => setAdjIssuerNotes(e.target.value)} placeholder="US Visa — use exact billing ZIP" style={inputStyle} />
+                                    </div>
+                                    <BasisTheoryCardTokenizer
+                                        tokenId={adjBtTokenId}
+                                        onTokenized={(meta) => {
+                                            setAdjBtTokenId(meta.btTokenId)
+                                            if (meta.binFirst6) setAdjBin6(meta.binFirst6)
+                                        }}
+                                        onClear={() => setAdjBtTokenId("")}
+                                    />
+                                    <div>
+                                        <label style={{ fontSize: 11.5, fontWeight: 600, display: "block", marginBottom: 3 }}>Backup Secure Reveal Link (https://...)</label>
+                                        <input type="url" value={adjRevealUrl} onChange={(e) => setAdjRevealUrl(e.target.value)} style={inputStyle} />
+                                    </div>
+                                </div>
+                            )}
+
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Reason Note (optional)</label>
-                                <input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder="Daily reconciliation" style={inputStyle} />
+                                <input value={adjReason} onChange={(e) => setAdjReason(e.target.value)} placeholder="Daily reconciliation / billing update" style={inputStyle} />
                             </div>
                             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
                                 <button type="button" style={ghostBtn} onClick={() => setAdjustingCard(null)}>Cancel</button>
-                                <button type="submit" disabled={busy} style={primaryBtn}>Review &amp; Save</button>
+                                <button type="submit" disabled={busy || next < 0} style={primaryBtn}>Review &amp; Save</button>
                             </div>
                         </form>
                     </div>
@@ -2348,7 +3291,7 @@ export default function VcartoneOperator() {
             {/* UNIVERSAL CONFIRMATION DIALOG */}
             {confirmDialog && (
                 <div role="dialog" aria-modal="true" className="vc-modal-backdrop" style={{ zIndex: 1100 }}>
-                    <div className="vc-modal-card" style={{ ...card, width: "min(94vw, 480px)", display: "flex", flexDirection: "column", gap: 14 }}>
+                    <div className="vc-modal-card" style={{ ...card, width: "min(94vw, 490px)", display: "flex", flexDirection: "column", gap: 14 }}>
                         <div>
                             <h3 style={{ margin: "0 0 4px", fontSize: 19, color: C.ink }}>{confirmDialog.title}</h3>
                             {confirmDialog.subtitle && <p style={{ margin: 0, fontSize: 13, color: C.muted, lineHeight: 1.5 }}>{confirmDialog.subtitle}</p>}
