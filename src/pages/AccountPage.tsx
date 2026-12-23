@@ -5,8 +5,8 @@ export default function AccountPage() {
         <section
             style={{
                 background: "#F6F8FC",
-                minHeight: "calc(100vh - 76px)",
-                paddingTop: 88,
+                minHeight: "calc(100dvh - 80px)",
+                width: "100%",
             }}
         >
             <VcartoneDashboard />

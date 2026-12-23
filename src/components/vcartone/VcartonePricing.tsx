@@ -424,14 +424,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                     <div
                         role="tablist"
                         aria-label="Card tier switcher"
-                        style={{
-                            display: "inline-flex",
-                            padding: 4,
-                            borderRadius: 999,
-                            background: "rgba(255, 255, 255, 0.05)",
-                            border: `1px solid ${THEME.border}`,
-                            gap: 4,
-                        }}
+                        className="vc-tier-tablist"
                     >
                         <button
                             type="button"
@@ -482,7 +475,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                 </div>
 
                 {/* Visa & Mastercard Visual Showcase Grid */}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(250px, 1fr))", gap: 20 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 260px), 1fr))", gap: 20 }}>
                     {showcaseTier === "lite" ? (
                         <>
                             <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -622,7 +615,7 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
             </div>
 
             {/* Cards Grid — Progressive Price-Tier Visual Designs */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(275px, 1fr))", gap: 22, alignItems: "stretch" }}>
+            <div className="vc-pricing-grid">
                 {visiblePlans.map((plan) => {
                     const visual = PLAN_VISUALS[plan.id] || PLAN_VISUALS.virtual_basic
                     const isVip = plan.id === "black_elite_vip"
@@ -750,10 +743,10 @@ export default function VcartonePricing({ style }: { style?: CSSProperties }) {
                             background: THEME.ink2,
                             border: `1px solid ${THEME.border}`,
                             borderRadius: 24,
-                            padding: 26,
+                            padding: "clamp(16px, 4vw, 26px)",
                             width: "100%",
                             maxWidth: 560,
-                            maxHeight: "90vh",
+                            maxHeight: "90dvh",
                             overflowY: "auto",
                             boxSizing: "border-box",
                         }}

@@ -867,7 +867,7 @@ export default function VcartoneDashboard() {
                     {tab === "overview" && (
                         <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
                             {/* Row 1: 3-col KPI cards */}
-                            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
+                            <div className="vc-dash-kpi-grid">
                                 <div style={{ ...card, padding: "20px 24px" }}>
                                     <div style={{ fontSize: 12.5, fontWeight: 500, color: C.muted }}>Remaining 30d Limit</div>
                                     <div style={{ fontSize: 28, fontWeight: 700, color: C.ink, marginTop: 6, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.02em" }}>
@@ -1045,7 +1045,7 @@ export default function VcartoneDashboard() {
                                                 }}
                                             />
                                         </div>
-                                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginTop: 18 }}>
+                                        <div className="vc-form-2col" style={{ marginTop: 18 }}>
                                             <div style={{ padding: 12, borderRadius: 12, background: C.surfaceMuted, border: `1px solid ${C.borderSoft}` }}>
                                                 <div style={{ fontSize: 11.5, color: C.muted }}>Per-Order Max</div>
                                                 <div style={{ fontSize: 17, fontWeight: 700, color: C.ink, marginTop: 2, fontVariantNumeric: "tabular-nums" }}>
@@ -1154,7 +1154,7 @@ export default function VcartoneDashboard() {
                                     </div>
                                 </div>
                             ) : (
-                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 20 }}>
+                                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 280px), 1fr))", gap: 20 }}>
                                     {data.cards.map((c, idx) => (
                                         <div key={c.id} style={{ ...card, padding: 18, display: "flex", flexDirection: "column", gap: 14 }}>
                                             <VirtualCardArt
@@ -1175,7 +1175,7 @@ export default function VcartoneDashboard() {
                                                 balanceLabel={`$${Number(c.balanceUsd ?? 0).toFixed(2)}`}
                                                 compact
                                             />
-                                            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8, paddingTop: 8, borderTop: `1px solid ${C.borderSoft}` }}>
+                                            <div className="vc-card-metrics-4" style={{ paddingTop: 8, borderTop: `1px solid ${C.borderSoft}` }}>
                                                 <div>
                                                     <div style={{ fontSize: 11, color: C.muted }}>Balance</div>
                                                     <div style={{ fontSize: 13.5, fontWeight: 700, color: C.primary, fontVariantNumeric: "tabular-nums" }}>
@@ -1336,7 +1336,7 @@ export default function VcartoneDashboard() {
                                     No transactions match your filter.
                                 </div>
                             ) : (
-                                <div style={{ overflowX: "auto" }}>
+                                <div className="vc-table-wrap">
                                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
                                         <thead>
                                             <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
@@ -1378,7 +1378,7 @@ export default function VcartoneDashboard() {
                                     <Link to="/pricing" style={primaryBtn}>Browse Card Plans</Link>
                                 </div>
                             ) : (
-                                <div style={{ overflowX: "auto" }}>
+                                <div className="vc-table-wrap">
                                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
                                         <thead>
                                             <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
@@ -1502,7 +1502,7 @@ export default function VcartoneDashboard() {
                                         <label style={labelStyle}>Subject</label>
                                         <input required value={tktSubject} onChange={(e) => setTktSubject(e.target.value)} placeholder="Brief summary" style={inputStyle} />
                                     </div>
-                                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                                    <div className="vc-form-2col">
                                         <div>
                                             <label style={labelStyle}>Category</label>
                                             <select value={tktCategory} onChange={(e) => setTktCategory(e.target.value)} style={inputStyle}>
@@ -1660,9 +1660,8 @@ export default function VcartoneDashboard() {
                     <div
                         onClick={(e) => e.stopPropagation()}
                         style={{
-                            width: "100%",
-                            maxWidth: 480,
-                            maxHeight: "92vh",
+                            width: "min(94vw, 480px)",
+                            maxHeight: "90dvh",
                             overflowY: "auto",
                             background: C.surface,
                             border: `1px solid ${C.border}`,
@@ -1705,7 +1704,7 @@ export default function VcartoneDashboard() {
                         )}
 
                         <form onSubmit={(e) => void handleTopupSubmit(e)} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                            <div className="vc-form-2col">
                                 <div>
                                     <label style={labelStyle}>Amount (USD)</label>
                                     <input

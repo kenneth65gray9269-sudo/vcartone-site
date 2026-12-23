@@ -770,7 +770,7 @@ export function VirtualCardArt({
                 width: "100%",
                 aspectRatio: "1.586 / 1",
                 borderRadius: compact ? 15 : 19,
-                padding: compact ? "14px 16px" : "20px 22px",
+                padding: compact ? "clamp(11px, 3.2vw, 14px) clamp(12px, 3.6vw, 16px)" : "clamp(14px, 4vw, 20px) clamp(15px, 4.4vw, 22px)",
                 boxSizing: "border-box",
                 display: "flex",
                 flexDirection: "column",
@@ -894,9 +894,9 @@ export function VirtualCardArt({
                     <div
                         style={{
                             fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-                            fontSize: compact ? "clamp(12px, 2.2vw, 15px)" : "clamp(16px, 2.3vw, 20px)",
+                            fontSize: compact ? "clamp(11.5px, 3.4vw, 15px)" : "clamp(13px, 3.9vw, 19px)",
                             fontWeight: 600,
-                            letterSpacing: compact ? "0.09em" : "0.13em",
+                            letterSpacing: compact ? "0.06em" : "0.10em",
                             textShadow: lightCard ? "none" : "0 1px 2px rgba(0,0,0,0.35)",
                             whiteSpace: "nowrap",
                         }}
@@ -1004,7 +1004,7 @@ export function VirtualCardArt({
                                 whiteSpace: "nowrap",
                                 overflow: "hidden",
                                 textOverflow: "ellipsis",
-                                maxWidth: compact ? 105 : 145,
+                                maxWidth: compact ? 96 : 135,
                             }}
                         >
                             {holderLabel}

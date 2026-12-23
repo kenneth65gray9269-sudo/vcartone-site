@@ -1113,7 +1113,7 @@ export default function VcartoneOperator() {
     const staffMembers = data.users.filter((u) => u.role === "admin")
 
     return (
-        <div style={{ maxWidth: 1180, margin: "0 auto", padding: "28px 20px 64px", fontFamily: C.font, color: C.ink }}>
+        <div style={{ maxWidth: 1180, margin: "0 auto", padding: "20px 16px max(56px, env(safe-area-inset-bottom))", fontFamily: C.font, color: C.ink }}>
             {/* Top Bar */}
             <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-start", gap: 14, marginBottom: 20 }}>
                 <div>
@@ -1161,7 +1161,7 @@ export default function VcartoneOperator() {
             </div>
 
             {/* Tabs */}
-            <div style={{ display: "flex", gap: 8, overflowX: "auto", marginBottom: 18, paddingBottom: 4 }}>
+            <div className="vc-ops-tabs" style={{ marginBottom: 18 }}>
                 {tabs.map((t) => {
                     const active = tab === t.key
                     return (
@@ -1205,7 +1205,7 @@ export default function VcartoneOperator() {
                     {data.orders.length === 0 ? (
                         <div style={{ padding: 36, textAlign: "center", color: C.muted, fontSize: 14 }}>No card orders right now.</div>
                     ) : (
-                        <div style={{ overflowX: "auto" }}>
+                        <div className="vc-table-wrap">
                             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                                 <thead>
                                     <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
@@ -1285,7 +1285,7 @@ export default function VcartoneOperator() {
                     {data.topups.length === 0 ? (
                         <div style={{ padding: 36, textAlign: "center", color: C.muted, fontSize: 14 }}>No top-up requests yet.</div>
                     ) : (
-                        <div style={{ overflowX: "auto" }}>
+                        <div className="vc-table-wrap">
                             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                                 <thead>
                                     <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
@@ -1553,7 +1553,7 @@ export default function VcartoneOperator() {
                                 </div>
 
                                 <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12 }}>
-                                    <div style={{ gridColumn: "span 2", minWidth: 200 }}>
+                                    <div className="vc-ops-span2">
                                         <label style={{ fontSize: 12.5, fontWeight: 600, display: "block", marginBottom: 5 }}>Merchant / Description</label>
                                         <input required value={sDesc} onChange={(e) => setSDesc(e.target.value)} placeholder="e.g., Google Cloud, ChatGPT Plus" style={inputStyle} />
                                     </div>
@@ -1638,7 +1638,7 @@ export default function VcartoneOperator() {
                                                 Review &amp; Import {parsedPreview.length} Rows
                                             </button>
                                         </div>
-                                        <div style={{ overflowX: "auto" }}>
+                                        <div className="vc-table-wrap">
                                             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
                                                 <thead>
                                                     <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted }}>
@@ -1676,7 +1676,7 @@ export default function VcartoneOperator() {
                         {(data.transactions || []).length === 0 ? (
                             <div style={{ padding: 28, textAlign: "center", color: C.muted, fontSize: 14 }}>No transactions recorded yet.</div>
                         ) : (
-                            <div style={{ overflowX: "auto" }}>
+                            <div className="vc-table-wrap">
                                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                                     <thead>
                                         <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
@@ -1757,7 +1757,7 @@ export default function VcartoneOperator() {
                         {(data.cards || []).length === 0 ? (
                             <div style={{ padding: 28, textAlign: "center", color: C.muted, fontSize: 14 }}>No cards issued yet.</div>
                         ) : (
-                            <div style={{ overflowX: "auto" }}>
+                            <div className="vc-table-wrap">
                                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                                     <thead>
                                         <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
@@ -1824,7 +1824,7 @@ export default function VcartoneOperator() {
 
                     <div style={card}>
                         <h2 style={{ margin: "0 0 14px", fontSize: 17, fontWeight: 700 }}>Registered Customers ({data.users.length})</h2>
-                        <div style={{ overflowX: "auto" }}>
+                        <div className="vc-table-wrap">
                             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
                                 <thead>
                                     <tr style={{ borderBottom: `1px solid ${C.border}`, textAlign: "left", color: C.muted, fontSize: 12 }}>
@@ -2006,8 +2006,8 @@ export default function VcartoneOperator() {
 
             {/* MODAL: APPROVE & ISSUE CARD */}
             {approvingOrder && (
-                <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 1000 }}>
-                    <form onSubmit={requestApproveOrderConfirm} style={{ ...card, width: "100%", maxWidth: 460, display: "flex", flexDirection: "column", gap: 13 }}>
+                <div role="dialog" aria-modal="true" className="vc-modal-backdrop">
+                    <form onSubmit={requestApproveOrderConfirm} className="vc-modal-card" style={{ ...card, width: "min(94vw, 520px)", display: "flex", flexDirection: "column", gap: 13 }}>
                         <h3 style={{ margin: 0, fontSize: 18 }}>Issue Card for {approvingOrder.user_name || "Customer"}</h3>
                         <div style={{ fontSize: 12.5, color: C.muted }}>{approvingOrder.user_email} · {approvingOrder.plan} (${Number(approvingOrder.amount_usd).toFixed(2)})</div>
 
@@ -2035,7 +2035,7 @@ export default function VcartoneOperator() {
                             ))}
                         </div>
 
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                        <div className="vc-form-2col">
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits of card number (NOT CVV)</label>
                                 <input required maxLength={4} pattern="\d{4}" value={ordLast4} onChange={(e) => setOrdLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="e.g. 9674" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
@@ -2068,7 +2068,7 @@ export default function VcartoneOperator() {
                             <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Label</label>
                             <input required value={ordLabel} onChange={(e) => setOrdLabel(e.target.value)} style={inputStyle} />
                         </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                        <div className="vc-form-2col">
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>BIN / First 6 digits (optional)</label>
                                 <input maxLength={6} value={ordBin6} onChange={(e) => setOrdBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 456599" style={inputStyle} />
@@ -2110,8 +2110,8 @@ export default function VcartoneOperator() {
                 const differs = Number.isFinite(amt) && Math.abs(amt - Number(approvingTopup.requested_amount_usd)) > 0.009
                 const large = Number.isFinite(amt) && amt >= 500
                 return (
-                    <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 1000 }}>
-                        <form onSubmit={requestApproveTopupConfirm} style={{ ...card, width: "100%", maxWidth: 460, display: "flex", flexDirection: "column", gap: 13 }}>
+                    <div role="dialog" aria-modal="true" className="vc-modal-backdrop">
+                        <form onSubmit={requestApproveTopupConfirm} className="vc-modal-card" style={{ ...card, width: "min(94vw, 520px)", display: "flex", flexDirection: "column", gap: 13 }}>
                             <h3 style={{ margin: 0, fontSize: 18 }}>Approve &amp; Credit Balance</h3>
                             <div style={{ fontSize: 12.5, color: C.muted }}>
                                 {approvingTopup.card_brand} •••• {approvingTopup.card_last4} · Requested: <strong>${Number(approvingTopup.requested_amount_usd).toFixed(2)}</strong>
@@ -2152,8 +2152,8 @@ export default function VcartoneOperator() {
 
             {/* MODAL: MANUAL ADD CARD */}
             {addingCardUser && (
-                <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 1000 }}>
-                    <form onSubmit={requestManualCreateCardConfirm} style={{ ...card, width: "100%", maxWidth: 460, display: "flex", flexDirection: "column", gap: 13 }}>
+                <div role="dialog" aria-modal="true" className="vc-modal-backdrop">
+                    <form onSubmit={requestManualCreateCardConfirm} className="vc-modal-card" style={{ ...card, width: "min(94vw, 520px)", display: "flex", flexDirection: "column", gap: 13 }}>
                         <h3 style={{ margin: 0, fontSize: 18 }}>Manual Add Card</h3>
                         <div style={{ fontSize: 12.5, color: C.muted }}>
                             Attaching to: <strong>{addingCardUser.name}</strong> ({addingCardUser.email})
@@ -2179,7 +2179,7 @@ export default function VcartoneOperator() {
                                 </button>
                             ))}
                         </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                        <div className="vc-form-2col">
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Last 4 digits of card number (NOT CVV)</label>
                                 <input required maxLength={4} pattern="\d{4}" value={mcLast4} onChange={(e) => setMcLast4(e.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="e.g. 9674" style={{ ...inputStyle, fontWeight: 700, letterSpacing: "0.1em" }} />
@@ -2212,7 +2212,7 @@ export default function VcartoneOperator() {
                             <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>Card Label</label>
                             <input required value={mcLabel} onChange={(e) => setMcLabel(e.target.value)} style={inputStyle} />
                         </div>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                        <div className="vc-form-2col">
                             <div>
                                 <label style={{ fontSize: 12, fontWeight: 600, display: "block", marginBottom: 4 }}>BIN / First 6 digits (optional)</label>
                                 <input maxLength={6} value={mcBin6} onChange={(e) => setMcBin6(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 456599" style={inputStyle} />
@@ -2252,8 +2252,8 @@ export default function VcartoneOperator() {
                 const next = raw === null ? cur : adjMode === "delta" ? Number((cur + raw).toFixed(2)) : Number(raw.toFixed(2))
                 const delta = Number((next - cur).toFixed(2))
                 return (
-                    <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 1000 }}>
-                        <form onSubmit={requestAdjustBalanceConfirm} style={{ ...card, width: "100%", maxWidth: 460, display: "flex", flexDirection: "column", gap: 13 }}>
+                    <div role="dialog" aria-modal="true" className="vc-modal-backdrop">
+                        <form onSubmit={requestAdjustBalanceConfirm} className="vc-modal-card" style={{ ...card, width: "min(94vw, 520px)", display: "flex", flexDirection: "column", gap: 13 }}>
                             <h3 style={{ margin: 0, fontSize: 18 }}>Adjust Balance &amp; Status</h3>
                             <div style={{ fontSize: 12.5, color: C.muted }}>
                                 {adjustingCard.label} · {adjustingCard.brand} •••• {adjustingCard.last4}
@@ -2347,8 +2347,8 @@ export default function VcartoneOperator() {
 
             {/* UNIVERSAL CONFIRMATION DIALOG */}
             {confirmDialog && (
-                <div role="dialog" aria-modal="true" style={{ position: "fixed", inset: 0, background: "rgba(15, 23, 42, 0.65)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16, zIndex: 1100 }}>
-                    <div style={{ ...card, width: "100%", maxWidth: 460, display: "flex", flexDirection: "column", gap: 14 }}>
+                <div role="dialog" aria-modal="true" className="vc-modal-backdrop" style={{ zIndex: 1100 }}>
+                    <div className="vc-modal-card" style={{ ...card, width: "min(94vw, 480px)", display: "flex", flexDirection: "column", gap: 14 }}>
                         <div>
                             <h3 style={{ margin: "0 0 4px", fontSize: 19, color: C.ink }}>{confirmDialog.title}</h3>
                             {confirmDialog.subtitle && <p style={{ margin: 0, fontSize: 13, color: C.muted, lineHeight: 1.5 }}>{confirmDialog.subtitle}</p>}

@@ -15,11 +15,12 @@ const NAV_ITEMS = [
 
 export default function Layout({ children }: { children: ReactNode }) {
     const { pathname } = useLocation()
+    const isAppRoute = pathname.startsWith("/account") || pathname.startsWith("/ops")
 
     return (
-        <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-            {/* Sticky Pill Navbar */}
-            <header className="vc-nav-wrap">
+        <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
+            {/* Sticky Pill Navbar (opaque backing prevents overlap/clipping on light app routes) */}
+            <header className={isAppRoute ? "vc-nav-wrap vc-nav-wrap--app" : "vc-nav-wrap"}>
                 <nav className="vc-nav-pill" aria-label="Primary navigation">
                     {/* Desktop Navbar */}
                     <Link
@@ -31,14 +32,15 @@ export default function Layout({ children }: { children: ReactNode }) {
                             gap: 10,
                             textDecoration: "none",
                             color: "#FFFFFF",
+                            flexShrink: 0,
                         }}
                     >
                         <img
                             src={CONTACT_INFO.logoUrl}
                             alt={CONTACT_INFO.brandName}
-                            style={{ width: 34, height: 34, borderRadius: 8, objectFit: "cover" }}
+                            style={{ width: 32, height: 32, borderRadius: 8, objectFit: "cover" }}
                         />
-                        <span style={{ fontSize: 20, fontWeight: 700, letterSpacing: "-0.03em" }}>
+                        <span style={{ fontSize: 19, fontWeight: 700, letterSpacing: "-0.03em" }}>
                             {CONTACT_INFO.brandName}
                         </span>
                     </Link>
@@ -59,17 +61,41 @@ export default function Layout({ children }: { children: ReactNode }) {
                         <VcartoneNavButton loginPath="/waitlist" />
                     </div>
 
-                    {/* Mobile Navbar (verbatim Framer code component) */}
+                    {/* Mobile Navbar: Brand Logo + Auth/Hamburger */}
                     <div className="vc-nav-mobile-only">
-                        <VcartoneMobileNav
-                            logo={CONTACT_INFO.logoUrl}
-                            brandName={CONTACT_INFO.brandName}
-                        />
+                        <div className="vc-nav-mobile-row">
+                            <Link
+                                to="/"
+                                style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 9,
+                                    textDecoration: "none",
+                                    color: "#FFFFFF",
+                                    minWidth: 0,
+                                }}
+                            >
+                                <img
+                                    src={CONTACT_INFO.logoUrl}
+                                    alt={CONTACT_INFO.brandName}
+                                    style={{ width: 28, height: 28, borderRadius: 7, objectFit: "cover", flexShrink: 0 }}
+                                />
+                                <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: "-0.03em", whiteSpace: "nowrap" }}>
+                                    {CONTACT_INFO.brandName}
+                                </span>
+                            </Link>
+                            <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                                <VcartoneMobileNav
+                                    logo={CONTACT_INFO.logoUrl}
+                                    brandName={CONTACT_INFO.brandName}
+                                />
+                            </div>
+                        </div>
                     </div>
                 </nav>
             </header>
 
-            <main style={{ flex: 1 }}>{children}</main>
+            <main style={{ flex: 1, minWidth: 0 }}>{children}</main>
 
             {/* Footer */}
             <footer className="vc-footer">
@@ -100,8 +126,8 @@ export default function Layout({ children }: { children: ReactNode }) {
                                 Move money like a message — secure and instant global transfers with virtual cards.
                             </p>
                             <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16, fontSize: 13.5, color: "var(--color-muted-dark)" }}>
-                                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                                    <a href={`mailto:${CONTACT_INFO.email}`} style={{ textDecoration: "none", color: "#FFFFFF" }}>
+                                <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+                                    <a href={`mailto:${CONTACT_INFO.email}`} style={{ textDecoration: "none", color: "#FFFFFF", wordBreak: "break-all" }}>
                                         {CONTACT_INFO.email}
                                     </a>
                                     <a
@@ -127,7 +153,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                                         </svg>
                                     </a>
                                 </div>
-                                <div style={{ maxWidth: 280 }}>
+                                <div style={{ width: "100%", maxWidth: 280 }}>
                                     <div style={{ borderRadius: 10, overflow: "hidden", border: "1px solid rgba(255, 255, 255, 0.12)", height: 132, background: "#111620" }}>
                                         <iframe
                                             title="Vcartone location map"

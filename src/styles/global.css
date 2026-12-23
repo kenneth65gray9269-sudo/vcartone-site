@@ -9,6 +9,8 @@ html {
   background: var(--color-ink);
   color: var(--color-white);
   font-family: var(--font-sans);
+  overflow-x: clip;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -19,11 +21,27 @@ body {
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  overflow-x: hidden;
+  overflow-x: clip;
+  min-height: 100dvh;
 }
 
 a {
   color: inherit;
+}
+
+img,
+svg,
+iframe {
+  max-width: 100%;
+}
+
+/* Prevent iOS Safari auto-zoom on form focus */
+@media (max-width: 768px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
 }
 
 .vc-container {
@@ -31,6 +49,12 @@ a {
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 24px;
+}
+
+@media (max-width: 640px) {
+  .vc-container {
+    padding: 0 16px;
+  }
 }
 
 .vc-section {
@@ -59,26 +83,35 @@ a {
 .vc-nav-wrap {
   position: sticky;
   top: 0;
-  z-index: 100;
-  padding: 16px 16px 0;
-  pointer-events: none;
+  z-index: 120;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+  background: rgba(10, 12, 18, 0.96);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.vc-nav-wrap--app {
+  position: sticky;
+  top: 0;
+  z-index: 120;
+  background: #0B101B;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
 }
 
 .vc-nav-pill {
-  pointer-events: auto;
-  max-width: 1120px;
+  max-width: 1160px;
   margin: 0 auto;
-  height: 64px;
-  padding: 0 12px 0 18px;
+  min-height: 56px;
+  padding: 0 12px 0 16px;
   border-radius: 999px;
-  background: rgba(10, 12, 18, 0.82);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: rgba(18, 24, 38, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.12);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
 }
 
 .vc-nav-desktop-links {
@@ -105,7 +138,15 @@ a {
   width: 100%;
 }
 
-@media (max-width: 809px) {
+.vc-nav-mobile-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+}
+
+@media (max-width: 859px) {
   .vc-nav-desktop-only {
     display: none !important;
   }
@@ -113,10 +154,11 @@ a {
     display: block !important;
   }
   .vc-nav-pill {
-    padding: 0 12px;
+    min-height: 52px;
+    padding: 0 8px 0 14px;
   }
   .vc-section {
-    padding: 64px 0;
+    padding: 56px 0;
   }
 }
 
@@ -135,6 +177,7 @@ a {
   border: none;
   transition: transform 0.15s ease, opacity 0.15s ease;
   padding: 13px 24px;
+  max-width: 100%;
 }
 
 .vc-btn:hover {
@@ -185,9 +228,19 @@ a {
   color: var(--color-text-dark);
 }
 
+@media (max-width: 640px) {
+  .vc-card-dark,
+  .vc-card-light {
+    padding: 20px;
+    border-radius: 18px;
+  }
+}
+
 .vc-badge {
   display: inline-flex;
   align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 8px;
   padding: 6px 14px;
   border-radius: 999px;
@@ -196,6 +249,7 @@ a {
   font-size: 13px;
   font-weight: 500;
   color: var(--color-white);
+  max-width: 100%;
 }
 
 .vc-badge-pill {
@@ -233,6 +287,27 @@ a {
   gap: 18px;
 }
 
+/* Pricing 8-card progressive grid: 4 cols >=1200px, 2 cols 640-1199px, 1 col <640px */
+.vc-pricing-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  align-items: stretch;
+}
+
+@media (max-width: 1199px) {
+  .vc-pricing-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 639px) {
+  .vc-pricing-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+}
+
 @media (max-width: 980px) {
   .vc-grid-4 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -250,11 +325,69 @@ a {
   }
 }
 
+/* Responsive helpers for modals, forms & tables */
+.vc-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.vc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  z-index: 1000;
+  overflow-y: auto;
+}
+
+.vc-modal-card {
+  width: min(94vw, 560px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
+}
+
+.vc-form-2col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.vc-ops-span2 {
+  grid-column: span 2;
+  min-width: 0;
+}
+
+.vc-card-metrics-4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@media (max-width: 560px) {
+  .vc-form-2col {
+    grid-template-columns: 1fr;
+  }
+  .vc-ops-span2 {
+    grid-column: span 1;
+  }
+  .vc-card-metrics-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* Footer */
 .vc-footer {
   background: var(--color-ink);
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 72px 0 36px;
+  padding: 64px 0 max(36px, env(safe-area-inset-bottom));
   overflow: hidden;
 }
 
@@ -262,23 +395,26 @@ a {
   display: grid;
   grid-template-columns: 1.4fr 0.8fr 0.8fr 1.3fr;
   gap: 40px;
-  margin-bottom: 56px;
+  margin-bottom: 48px;
 }
 
 @media (max-width: 900px) {
   .vc-footer-grid {
     grid-template-columns: 1fr 1fr;
+    gap: 28px;
   }
 }
 
 @media (max-width: 600px) {
   .vc-footer-grid {
     grid-template-columns: 1fr;
+    gap: 28px;
+    margin-bottom: 36px;
   }
 }
 
 .vc-footer-wordmark {
-  font-size: clamp(3.5rem, 16vw, 14rem);
+  font-size: clamp(3rem, 16vw, 14rem);
   font-weight: 800;
   letter-spacing: -0.06em;
   line-height: 0.85;
@@ -321,7 +457,7 @@ a {
 /* Fintech Dashboard App Shell */
 .vc-dash-shell {
   display: flex;
-  min-height: calc(100vh - 88px);
+  min-height: calc(100dvh - 80px);
   width: 100%;
   background: #F6F8FC;
 }
@@ -336,7 +472,7 @@ a {
   justify-content: space-between;
   position: sticky;
   top: 76px;
-  height: calc(100vh - 76px);
+  height: calc(100dvh - 76px);
   box-sizing: border-box;
   overflow-y: auto;
 }
@@ -347,14 +483,14 @@ a {
 .vc-dash-content {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 32px 36px 56px;
+  padding: 28px 32px 56px;
   box-sizing: border-box;
 }
 .vc-dash-mobile-bar {
   display: none;
   background: #FFFFFF;
   border-bottom: 1px solid #E2E8F0;
-  padding: 16px 16px 12px;
+  padding: 14px 16px 12px;
 }
 .vc-dash-mobile-tabs {
   display: flex;
@@ -377,6 +513,16 @@ a {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
+.vc-dash-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+@media (max-width: 1199px) {
+  .vc-dash-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 @media (max-width: 959px) {
   .vc-dash-shell {
     flex-direction: column;
@@ -388,12 +534,59 @@ a {
     display: block;
   }
   .vc-dash-content {
-    padding: 22px 16px 48px;
+    padding: 18px 16px max(48px, env(safe-area-inset-bottom));
   }
   .vc-dash-asym,
   .vc-dash-2col {
     grid-template-columns: 1fr;
   }
+}
+@media (max-width: 480px) {
+  .vc-dash-kpi-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+
+/* Pricing tier tabs responsiveness */
+.vc-tier-tablist {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.10);
+  gap: 4px;
+  max-width: 100%;
+}
+@media (max-width: 520px) {
+  .vc-tier-tablist {
+    border-radius: 16px;
+    width: 100%;
+  }
+  .vc-tier-tablist button {
+    flex: 1 1 140px;
+    padding: 9px 12px !important;
+    font-size: 12.5px !important;
+  }
+}
+
+/* Operator console horizontal tabs on mobile */
+.vc-ops-tabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.vc-ops-tabs::-webkit-scrollbar {
+  display: none;
+}
+.vc-ops-tabs > button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 
 .vc-vcard-shine-gold {

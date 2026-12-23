@@ -287,7 +287,7 @@ export default function VcartoneAuth(props: VcartoneAuthProps) {
         background: THEME.ink2,
         border: `1px solid ${THEME.border}`,
         borderRadius: 24,
-        padding: 28,
+        padding: "clamp(18px, 4.5vw, 28px)",
         fontFamily: THEME.font,
         color: THEME.white,
         maxWidth: currentUser ? 760 : 460,

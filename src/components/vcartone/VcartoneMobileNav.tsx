@@ -72,7 +72,8 @@ export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
                 display: "flex",
                 flexDirection: "column",
                 alignItems: "stretch",
-                padding: "84px 16px 24px",
+                padding: "max(78px, calc(env(safe-area-inset-top) + 68px)) 16px max(24px, env(safe-area-inset-bottom))",
+                overflowY: "auto",
                 boxSizing: "border-box",
             }}
         >
@@ -199,8 +200,8 @@ export default function VcartoneMobileNav(props: VcartoneMobileNavProps) {
                 aria-expanded={open}
                 onClick={() => setOpen((v) => !v)}
                 style={{
-                    width: 42,
-                    height: 42,
+                    width: 38,
+                    height: 38,
                     borderRadius: 999,
                     border: "1px solid rgba(255,255,255,0.16)",
                     background: "rgba(255,255,255,0.08)",
